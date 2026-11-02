@@ -3,7 +3,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ToolDefinition } from '../core/types.js';
 import type { PicoPlugin } from '../plugins/host.js';
-import type { ExecutorToolContext, ToolCatalog } from './tool-catalog.js';
+import type { ExecutorToolContext } from './tool-context.js';
+import type { ToolCatalog } from '../tools/catalog.js';
 
 export interface ExecutorPluginContext {
   tools: {

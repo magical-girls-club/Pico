@@ -31,7 +31,8 @@ import type {
 } from '../core/types.js';
 import type { ExecutionPipelines, Interceptor } from '../core/pipeline.js';
 import type { PicoStore } from '../core/store.js';
-import type { RuntimeToolContext, ToolCatalog } from '../executor/tool-catalog.js';
+import type { RuntimeToolContext } from '../contracts/tools.js';
+import type { ToolCatalog } from '../tools/catalog.js';
 
 function validExternalAuthOrigins(origins: unknown): origins is string[] {
   if (!Array.isArray(origins) || origins.length === 0 || origins.length > 8) return false;

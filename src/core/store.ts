@@ -27,7 +27,7 @@ import type {
   ToolResultPayload,
 } from './types.js';
 import type { PluginModelCallRecord } from '../contracts/store.js';
-import type { McpToolTarget } from '../executor/tool-catalog.js';
+import type { McpToolTarget } from '../contracts/tools.js';
 export type { PluginModelCallRecord } from '../contracts/store.js';
 
 type SqlRow = Record<string, unknown>;

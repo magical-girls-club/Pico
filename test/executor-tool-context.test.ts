@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ExecutorToolContext, RuntimeToolContext } from '../src/executor/tool-catalog.js';
+import type { RuntimeToolContext } from '../src/contracts/tools.js';
+import type { ExecutorToolContext } from '../src/executor/tool-context.js';
 
 function runtimeContextCanReadThread(context: RuntimeToolContext): string {
   return context.thread.id;

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ToolDefinition } from '../core/types.js';
-import type { McpToolTarget } from '../executor/tool-catalog.js';
+import type { McpToolTarget } from '../contracts/tools.js';
 
 export interface McpToolSurfaceInput {
   definition: ToolDefinition;

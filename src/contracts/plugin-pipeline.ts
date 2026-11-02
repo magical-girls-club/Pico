@@ -8,7 +8,7 @@ import type {
   ToolCall,
   ToolDefinition,
 } from '../core/types.js';
-import type { McpToolTarget } from '../executor/tool-catalog.js';
+import type { McpToolTarget } from './tools.js';
 import type {
   ModelPrompt,
   ModelRequestParameters,

@@ -6,7 +6,8 @@ import type { ToolDefinition } from '../core/types.js';
 import { BUILTIN_EXECUTOR_TOOL_DEFINITIONS } from '../contracts/executor-tool-definitions.js';
 import { MAX_IMAGE_BYTES } from '../contracts/multimodal.js';
 import { READ_FILE_LIMITS, SEARCH_FILE_LIMITS } from './tool-limits.js';
-import { ToolCatalog, type ExecutorToolContext, type ExecutorToolImplementation } from './tool-catalog.js';
+import { ToolCatalog, type ExecutorToolImplementation } from '../tools/catalog.js';
+import type { ExecutorToolContext } from './tool-context.js';
 
 const activeShellExitCleanups = new Set<() => void>();
 process.once('exit', () => {

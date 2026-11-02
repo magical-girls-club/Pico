@@ -16,7 +16,7 @@ import {
 import { getDefaultEnvironment, StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import type { PicoStore } from '../core/store.js';
 import type { ToolDefinition } from '../core/types.js';
-import type { ToolCatalog } from '../executor/tool-catalog.js';
+import type { ToolCatalog } from '../tools/catalog.js';
 import type {
   McpServerInput,
   McpServerStatus,
