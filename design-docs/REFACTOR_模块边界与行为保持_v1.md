@@ -80,3 +80,13 @@
 ## 6. 验收记录
 
 - 设计前基线：仅 runtime.ts 的 11 行用户修改；初始 typecheck 与 34 项聚焦测试通过。完整回归运行记录保存在隔离基线目录。
+- 重构前完整基线：允许本机 loopback 后，157 个测试文件 / 922 项测试通过，完整构建通过。最初受限沙箱的监听 EPERM 属于环境限制；没有通过删除测试或削弱断言绕过。
+- S1：工具契约、纯 registry、中立 ModelCatalog 与 PluginHost 窄目录接口完成；旧源码入口保留薄 re-export。activate 的持久化残留及幂等重试行为通过测试明确，内存清理语义不变。另一个 Luna 独立审查通过。
+- S2 Runtime：WorkspaceCoordinator 集中持有路径/Project/Thread 排他锁、附件回滚/清理和文件迁移；Runtime 保留 idle/loop/in-flight 真相及解锁后的 continuation。RuntimeCompactionCoordinator 提取完整 compact 主体，通过分组窄 port 使用同一 ThreadContextState、Store 事务和辅助模型调用。快照缓存及主 loop 仍由 Runtime 持有，没有新状态副本。Store 提取 routing migration，数据库、调用顺序和 writer 不变。
+- S2 Projection：每轮仅内存 transition evidence 严格匹配 ID/seq/owner/type；核心按当前及历史 provenance 来源选择摘要调用。旧 Rolling v2 ID/version/purpose/idempotency 校验集中到兼容 adapter。新的通用摘要 producer 必须用 genericSummarySourceEvidenceTurn 将版本、Thread、来源区间及 hash 写入该次辅助请求的实际 turns；resolver 从持久 call.prompt.turns 校验绑定，不能只靠 provenance 自称来源。现有 Rolling 请求不新增该 turn。独立审查发现并修复了通用摘要缺少 durable request 绑定、provenance 身份遗漏新绑定字段的问题。
+- S2 WebUI：请求与 401/超时处理移入 api；ThreadSessionCoordinator/useThreadSession 统一两阶段快照、事件重放、版本、重试、singleflight、迟到响应和增量合并；列表四份视图由同一 hook 原子更新，仍复用原有投影规则。保留原展示代码和交互入口。传输 decoder 接受真实 Host/Container/Chat、独立 Thread 与初始/完整快照；旧 Assistant 缺省工具、计量、模型等兼容字段保持可读。另一个 Luna 独立审查和 deferred/fake-clock 测试通过。
+- B1：71 个 CSS/公共资源文件字节相同，18 个 TSX 文件 JSX 树相同；两种认证配置的初始界面 SSR HTML 字节相同，构建后的主 WebUI CSS 字节相同。未执行浏览器截图/交互验收，因为浏览器工具报告本地浏览器功能关闭；上述证据不能替代像素及真实浏览器验收。
+- B2-B8：定向及完整回归通过。相同模拟场景中，两次模型输入、并行 Runtime 工具结果、5 条普通 Canonical 事实、重复消息返回及 41 个事件顺序逐项相同。原有 11 行自动压缩失败日志修改逐字保留在工作区，未混入任何重构提交。MCP 仅工具目录/事件的类型引用和类型别名收窄，配置、传输、执行与恢复算法未改。
+- B9：重构后 163 个测试文件 / 945 项测试通过，typecheck 与隔离快照完整 build 通过。编译后的 Runtime 在临时数据库/随机 loopback 端口通过认证健康检查、WebUI、smoke-model / temperature 0.37、本机模拟 Provider 的 Assistant 提交和消息去重验证，实际 Provider 请求一次。所有测试与验证进程已退出；没有外部模型调用、生产数据库迁移、生产服务重启或部署。原有大 bundle 提示仍在。
+- Lint：src/test 基线 13 项错误与重构后完全相同，没有新增规则错误；包含插件生成产物的更大检查范围也有既有错误，未将其混入本轮修复。
+- Git：按 tools、model-catalog、plugins、store、contracts、workspace、compaction、projection、transport、web-api、thread-session、thread-lists 拆分提交；共享文件按阶段内容暂存。13 个设计/实现中间源码树均单独通过类型检查，没有只让最终组合可编译。
