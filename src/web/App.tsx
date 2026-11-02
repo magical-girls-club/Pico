@@ -43,9 +43,11 @@ import { SIDEBAR_PAGE_SIZE, SIDEBAR_PROJECT_PAGE_SIZE, sortSidebarProjects, sort
 import { updateProjectThreadList, updateThreadList, updateThreadSnapshot } from './thread-state.js';
 import { ThreadToolRequestGuard } from './thread-tool-requests.js';
 import { toolsPanelPosition } from './tools-panel-position.js';
-import { fetchStableSnapshot, snapshotForSelection, snapshotThreadIsSelected } from './snapshot-consistency.js';
+import { fetchStableSnapshot, snapshotForSelection } from './snapshot-consistency.js';
 import { loadBootstrapResource } from './bootstrap-load.js';
 import { api } from './api.js';
+import { decodeRuntimeEvent, decodeThreadInitialSnapshotResponse, decodeThreadSnapshot } from '../contracts/runtime-validation.js';
+import { useThreadSession } from './use-thread-session.js';
 import { isNearScrollEnd } from './scroll-follow.js';
 import { threadCanBeInterrupted } from './thread-controls.js';
 import { executorStatusFromProbe, startVisibleStatusPolling } from './executor-status.js';
@@ -103,8 +105,8 @@ import type {
   ProviderTypeContribution,
 } from '../contracts/model-catalog.js';
 import { DeveloperSettings } from './developer-settings.js';
-import { appendSnapshotExecution, appendSnapshotRecord, mergeEarlierSnapshot, mergeLatestSnapshot } from './history-pages.js';
-import { isHistoryBranchChange, reconcileInitialSnapshot, type InitialSnapshotEvent } from './initial-snapshot-events.js';
+import { mergeEarlierSnapshot } from './history-pages.js';
+import { isHistoryBranchChange } from './initial-snapshot-events.js';
 import {
   Archive,
   ArrowUpRight,
@@ -709,7 +711,9 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
   const [independentThreadsLoaded, setIndependentThreadsLoaded] = useState(false);
   const independentThreadVersion = useRef(0);
   const [threadId, setThreadId] = useState<string | null>(null);
-  const [snapshot, setSnapshot] = useState<ThreadSnapshot | null>(null);
+  const threadSession = useThreadSession();
+  const session = threadSession.coordinator;
+  const { snapshot, setSnapshot, snapshotRef, snapshotError, snapshotRetry, snapshotRefreshingThreadId } = threadSession;
   const [threadModelSelectionState, setThreadModelSelectionState] = useState<{
     threadId: string;
     selection: ThreadModelSelection | null;
@@ -720,8 +724,6 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
   threadModelSelectionStateRef.current = threadModelSelectionState;
   const threadModelSelectionRequest = useRef(new LatestModelRequest());
   const threadModelSelectionLoad = useRef<{ threadId: string; isCurrent: () => boolean } | null>(null);
-  const snapshotRef = useRef(snapshot);
-  snapshotRef.current = snapshot;
   const [liveEntrances, setLiveEntrances] = useState<ReadonlySet<string>>(() => new Set());
   const entranceTimers = useRef(new Set<number>());
   const markLiveEntrance = useCallback((key: string) => {
@@ -740,9 +742,6 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
     for (const timer of entranceTimers.current) window.clearTimeout(timer);
     entranceTimers.current.clear();
   }, []);
-  const [snapshotError, setSnapshotError] = useState<{ threadId: string; message: string } | null>(null);
-  const [snapshotRetry, setSnapshotRetry] = useState<{ threadId: string; attempt: number } | null>(null);
-  const [snapshotRefreshingThreadId, setSnapshotRefreshingThreadId] = useState<string | null>(null);
   const [followingLatest, setFollowingLatest] = useState(true);
   const [preservedHistoryThreadId, setPreservedHistoryThreadId] = useState<string | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
@@ -903,16 +902,12 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
   const toolsMenuRef = useRef<HTMLDivElement>(null);
   const toolsPanelRef = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
-  const snapshotRequest = useRef(0);
-  const snapshotLoad = useRef<{ threadId: string; request: number; promise: Promise<void> } | null>(null);
-  const initialSnapshotEvents = useRef<{ threadId: string; request: number; events: InitialSnapshotEvent[]; overflow: boolean } | null>(null);
   const projectThreadVersions = useRef(new Map<string, number>());
   const archivedThreadVersion = useRef(0);
   const activeProjectId = useRef(projectId);
   const activeThreadsRef = useRef(threads);
   activeThreadsRef.current = projectId === null ? independentThreads : threads;
   const threadUpdateVersions = useRef(new Map<string, number>());
-  const snapshotVersions = useRef(new Map<string, number>());
   const pendingMessageIds = useRef<PendingMessageIds>(composerState.current.pendingMessages);
   const pendingSubmissionThreads = useRef(new Set<string>());
   const activeModelExecutions = useRef<AssistantStreamExecutions>(new Map());
@@ -1316,106 +1311,37 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
     }
   };
 
-  const loadSnapshot = useCallback(
-    (id: string): Promise<void> => {
-      if (!snapshotThreadIsSelected(id, activeThreadId.current)) return Promise.resolve();
-      const existing = snapshotLoad.current;
-      if (existing?.threadId === id && existing.request === snapshotRequest.current) return existing.promise;
-      const requestNumber = ++snapshotRequest.current;
-      const current = () => requestNumber === snapshotRequest.current && snapshotThreadIsSelected(id, activeThreadId.current);
-      const run = async (): Promise<void> => {
-        setSnapshotError(null);
-        setSnapshotRetry(null);
-        const refreshTimer = window.setTimeout(() => {
-          if (requestNumber === snapshotRequest.current && snapshotThreadIsSelected(id, activeThreadId.current)) {
-            setSnapshotRefreshingThreadId(id);
-          }
-        }, 600);
-        let value: ThreadSnapshot | null;
-        try {
-          if (snapshotRef.current?.thread.id !== id) {
-            const pending = { threadId: id, request: requestNumber, events: [] as InitialSnapshotEvent[], overflow: false };
-            initialSnapshotEvents.current = pending;
-            const initial = await fetchStableSnapshot(
-              () => api<ThreadInitialSnapshotResponse>(`/api/threads/${encodeURIComponent(id)}/initial-snapshot?view=timeline`),
-              () => 0,
-              current,
-              { onRetry: ({ attempt }) => setSnapshotRetry({ threadId: id, attempt }) },
-            );
-            if (initialSnapshotEvents.current === pending) initialSnapshotEvents.current = null;
-            if (initial && current()) {
-              const ready = pending.overflow ? null : reconcileInitialSnapshot(initial.snapshot, pending.events);
-              if (ready) {
-                observeModelExecutions(ready.executions);
-                for (const execution of ready.executions) {
-                  if (execution.kind === 'model' && execution.status === 'running' && unavailableModelExecutions.current.has(execution.id)) {
-                    resumeModelDraft(id, execution.id);
-                  }
-                }
-                setSnapshotRetry(null);
-                setSnapshot((previous) => mergeLatestSnapshot(previous, ready));
-              }
-            }
-          }
-          value = await fetchStableSnapshot(
-            () => api<ThreadSnapshot>(`/api/threads/${encodeURIComponent(id)}?view=timeline`),
-            () => snapshotVersions.current.get(id) ?? 0,
-            () => requestNumber === snapshotRequest.current && snapshotThreadIsSelected(id, activeThreadId.current),
-            {
-              onRetry: ({ attempt }) => setSnapshotRetry({ threadId: id, attempt }),
-            },
-          );
-        } catch (caught) {
-          if (requestNumber === snapshotRequest.current && snapshotThreadIsSelected(id, activeThreadId.current)) {
-            setSnapshotRetry(null);
-            setSnapshotError({ threadId: id, message: caught instanceof Error ? caught.message : String(caught) });
-          }
-          throw caught;
-        } finally {
-          if (initialSnapshotEvents.current?.request === requestNumber) initialSnapshotEvents.current = null;
-          window.clearTimeout(refreshTimer);
-          if (requestNumber === snapshotRequest.current && snapshotThreadIsSelected(id, activeThreadId.current)) {
-            setSnapshotRefreshingThreadId(null);
-          }
+  threadSession.configure({
+    selectedThreadId: () => activeThreadId.current,
+    fetchInitial: (id) => api<ThreadInitialSnapshotResponse>(`/api/threads/${encodeURIComponent(id)}/initial-snapshot?view=timeline`, undefined, decodeThreadInitialSnapshotResponse),
+    fetchFull: (id) => api<ThreadSnapshot>(`/api/threads/${encodeURIComponent(id)}?view=timeline`, undefined, decodeThreadSnapshot),
+    ready: (value, initial) => {
+      const id = value.thread.id;
+      observeModelExecutions(value.executions);
+      for (const execution of value.executions) {
+        if (execution.kind === 'model' && execution.status === 'running' && unavailableModelExecutions.current.has(execution.id)) {
+          resumeModelDraft(id, execution.id);
         }
-        if (value && requestNumber === snapshotRequest.current && snapshotThreadIsSelected(id, activeThreadId.current)) {
-          setSnapshotRetry(null);
-          observeModelExecutions(value.executions);
-          for (const execution of value.executions) {
-            if (execution.kind === 'model' && execution.status === 'running' && unavailableModelExecutions.current.has(execution.id)) {
-              resumeModelDraft(id, execution.id);
-            }
-          }
-          for (const draft of assistantDraftStore.getContents(id)) {
-            const failed = value.executions.some(
-              (execution) => execution.id === draft.executionId && (execution.status === 'failed' || execution.status === 'interrupted'),
-            );
-            if (failed) assistantDraftStore.clear(id, draft.executionId);
-          }
-          for (const record of value.records) {
-            if (
-              record.kind === 'message' &&
-              record.payload.source === 'user' &&
-              typeof record.payload.content === 'string'
-            ) {
-              acceptMessage(id, record.id, record.payload.content);
-            }
-          }
-          setSnapshot((current) => mergeLatestSnapshot(current, value));
+      }
+      if (initial) return;
+      for (const draft of assistantDraftStore.getContents(id)) {
+        const failed = value.executions.some(
+          (execution) => execution.id === draft.executionId && (execution.status === 'failed' || execution.status === 'interrupted'),
+        );
+        if (failed) assistantDraftStore.clear(id, draft.executionId);
+      }
+      for (const record of value.records) {
+        if (record.kind === 'message' && record.payload.source === 'user' && typeof record.payload.content === 'string') {
+          acceptMessage(id, record.id, record.payload.content);
         }
-      };
-      const promise = run().finally(() => {
-        if (snapshotLoad.current?.request === requestNumber) snapshotLoad.current = null;
-      });
-      snapshotLoad.current = { threadId: id, request: requestNumber, promise };
-      return promise;
+      }
     },
-    [acceptMessage, observeModelExecutions, resumeModelDraft],
-  );
+  });
+  const loadSnapshot = session.load;
 
   const noteSnapshotChange = useCallback((threadId: string | null | undefined): void => {
     if (!threadId) return;
-    snapshotVersions.current.set(threadId, (snapshotVersions.current.get(threadId) ?? 0) + 1);
+    session.noteChange(threadId);
   }, []);
 
   // Recent history is paged, so older completed replies may not be in the
@@ -1516,7 +1442,7 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
       if (updated.projectId) localStorage.setItem(`pico.thread.${updated.projectId}`, updated.id);
       setProjectId(updated.projectId);
     }
-    setSnapshot((current) => updateThreadSnapshot(current, updated));
+    session.receiveThread(updated);
   }, []);
 
   const refreshSelected = useCallback(() => {
@@ -1715,7 +1641,7 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
       setError(caught instanceof Error ? caught.message : String(caught)),
     );
     return () => {
-      snapshotRequest.current += 1;
+      session.invalidate();
     };
   }, [threadId, projectId, loadSnapshot]);
 
@@ -1842,31 +1768,20 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
         if (closed) return;
         let event: RuntimeEvent;
         try {
-          event = JSON.parse(String(message.data)) as RuntimeEvent;
+          const decoded = decodeRuntimeEvent(JSON.parse(String(message.data)));
+          if (!decoded) return;
+          event = decoded;
         } catch {
           return;
         }
-        const pendingInitial = initialSnapshotEvents.current;
-        if (pendingInitial && pendingInitial.request === snapshotRequest.current) {
-          let update: InitialSnapshotEvent | null = null;
-          if (event.type === 'record' && event.record && typeof event.record === 'object') {
-            const record = event.record as CanonicalRecord;
-            if (record.threadId === pendingInitial.threadId) update = { type: 'record', record };
-          } else if (event.type === 'execution.updated' && event.execution && typeof event.execution === 'object') {
-            const execution = event.execution as Execution;
-            if (execution.threadId === pendingInitial.threadId) update = { type: 'execution', execution };
-          } else if ((event.type === 'thread.created' || event.type === 'thread.updated' || event.type === 'thread.hidden') && event.thread && typeof event.thread === 'object') {
-            const changedThread = event.thread as Thread;
-            if (changedThread.id === pendingInitial.threadId || changedThread.parentThreadId === pendingInitial.threadId) {
-              update = { type: 'thread', thread: changedThread };
-            }
-          } else if (event.type === 'thread.model-selection.updated' && event.threadId === pendingInitial.threadId && event.selection && typeof event.selection === 'object') {
-            update = { type: 'modelSelection', selection: event.selection as ThreadModelSelection };
-          }
-          if (update) {
-            if (pendingInitial.events.length < 1000) pendingInitial.events.push(update);
-            else pendingInitial.overflow = true;
-          }
+        if (event.type === 'record' && event.record && typeof event.record === 'object') {
+          session.capture({ type: 'record', record: event.record as CanonicalRecord });
+        } else if (event.type === 'execution.updated' && event.execution && typeof event.execution === 'object') {
+          session.capture({ type: 'execution', execution: event.execution as Execution });
+        } else if ((event.type === 'thread.created' || event.type === 'thread.updated' || event.type === 'thread.hidden') && event.thread && typeof event.thread === 'object') {
+          session.capture({ type: 'thread', thread: event.thread as Thread });
+        } else if (event.type === 'thread.model-selection.updated' && typeof event.threadId === 'string' && event.selection && typeof event.selection === 'object') {
+          session.capture({ type: 'modelSelection', selection: event.selection as ThreadModelSelection }, event.threadId);
         }
         if (
           event.type === 'model.resume.result' &&
@@ -1992,20 +1907,7 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
           if (record?.threadId && record.threadId === activeThreadId.current) {
             noteSnapshotChange(record.threadId);
             const changesBranch = isHistoryBranchChange(record);
-            setSnapshot((current) => {
-              if (changesBranch && current?.thread.id === record.threadId) return null;
-              if (
-                !current ||
-                current.thread.id !== record.threadId ||
-                current.records.some((item) => item.id === record.id)
-              )
-                return current;
-              return appendSnapshotRecord(
-                current,
-                record,
-                Boolean(record.threadId && historyExpandedThreads.current.has(record.threadId)),
-              );
-            });
+            session.receiveRecord(record, Boolean(record.threadId && historyExpandedThreads.current.has(record.threadId)), changesBranch);
             if (changesBranch) void loadSnapshot(record.threadId).catch((caught: unknown) => {
               setError(caught instanceof Error ? caught.message : String(caught));
             });
@@ -2033,9 +1935,7 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
           }
           if (execution?.threadId === activeThreadId.current) {
             noteSnapshotChange(execution.threadId);
-            setSnapshot((current) =>
-              current?.thread.id === execution.threadId ? appendSnapshotExecution(current, execution) : current,
-            );
+            session.receiveExecution(execution);
             if (execution.kind === 'model' && execution.status !== 'pending' && execution.status !== 'running') {
               void loadSnapshot(execution.threadId).catch((caught: unknown) => {
                 setError(caught instanceof Error ? caught.message : String(caught));
@@ -2051,9 +1951,7 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
           const targetThreadId = event.threadId;
           const selection = event.selection as ThreadModelSelection;
           commitThreadModelSelection(targetThreadId, selection);
-          setSnapshot((current) =>
-            current?.thread.id === targetThreadId ? { ...current, modelSelection: selection } : current,
-          );
+          session.receiveSelection(targetThreadId, selection);
         } else if (
           event.type === 'model.delta' &&
           typeof event.threadId === 'string' &&
