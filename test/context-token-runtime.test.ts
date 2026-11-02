@@ -65,7 +65,7 @@ describe('Runtime provider observed context token accounting', () => {
     try {
       env.runtime.updateContextManagementSettings({
         contextWindowTokens: 1_000,
-        compactionThresholdTokens: 110,
+        compactionThresholdTokens: 150,
       });
       const submission = submitOneToolRound(env, thread, model);
       await secondCallStarted.promise;
@@ -277,8 +277,8 @@ describe('Runtime provider observed context token accounting', () => {
     const thread = env.createThread('runtime');
     try {
       env.runtime.updateContextManagementSettings({
-        contextWindowTokens: 1_000,
-        compactionThresholdTokens: 110,
+        contextWindowTokens: 100_000,
+        compactionThresholdTokens: 90_000,
       });
       const submission = submitOneToolRound(env, thread, model);
       await secondCallStarted.promise;

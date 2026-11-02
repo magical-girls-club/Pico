@@ -208,7 +208,7 @@ it('does not run Runtime fallback from stale usage after a much smaller full pro
       return serializedTurns.includes('FIRST_ROUND_WARM_SUMMARY') ? 100 : 500;
     },
   });
-  const thread = env.createThread();
+  const thread = env.createThread('runtime');
   try {
     env.runtime.updateContextManagementSettings({
       contextWindowTokens: 1_000_000,

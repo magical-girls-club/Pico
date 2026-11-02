@@ -4656,9 +4656,10 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
               </label>
               <p className="field-note">
                 Defaults are a 272,000-token context window, a 256,000-token compaction threshold, and 16,000 tokens
-                of recent history. Pico keeps complete model invocations until this recent-history budget is met, with
-                at least two invocations retained. It uses differences between provider input-token reports and a
-                conservative estimate of the retained invocation content.
+                of recent history. Before a new request, Pico compares the latest main model request’s input and
+                output tokens with the threshold. When usage is unavailable, it estimates from the current prompt.
+                Compaction keeps at least two complete model invocations; its recent-history budget uses provider
+                input deltas where available and estimates for unmeasured content.
               </p>
               <div className="form-actions">
                 <span />

@@ -61,16 +61,18 @@ describe('ThreadContextState', () => {
       draft.tokenCount = 5;
     });
     expect(replaced.snapshot).toMatchObject({ tokenCount: 5, turns: [userTurn('replacement')] });
+    const pending = await state.transact('thread-a', (draft) => {
+      draft.turns = [userTurn('pending replacement')];
+      draft.tokenCount = null;
+    });
+    expect(pending.snapshot).toMatchObject({ tokenCount: null, turns: [userTurn('pending replacement')] });
   });
 
-  it('requires a valid token count when synchronize must replace the complete context', async () => {
+  it('allows a complete context replacement to await its next provider token observation', async () => {
     const state = new ThreadContextState();
     await state.synchronize('thread-a', { branchId: 'branch-1', tokenCount: 1, turns: [userTurn('one')] });
-    const before = await state.read('thread-a');
-    await expect(state.synchronize('thread-a', { branchId: 'branch-2', turns: [userTurn('two')] })).rejects.toThrow(
-      /token count/,
-    );
-    expect(await state.read('thread-a')).toEqual(before);
+    const unknown = await state.synchronize('thread-a', { branchId: 'branch-2', turns: [userTurn('two')] });
+    expect(unknown).toMatchObject({ branchId: 'branch-2', tokenCount: null });
     const replaced = await state.synchronize('thread-a', {
       branchId: 'branch-2',
       tokenCount: 12,
@@ -150,11 +152,11 @@ describe('ThreadContextState', () => {
     expect(await state.clear('thread-a')).toMatchObject({ tokenCount: 0 });
   });
 
-  it('retains the reported count when only a new tool result is appended', async () => {
+  it('invalidates the complete count when a tool result is appended without a fresh provider observation', async () => {
     const state = new ThreadContextState();
     await state.replace('thread-a', { tokenCount: 7, turns: [userTurn('one')] });
     const result: PromptTurn = { kind: 'tool_result', callId: 'c', toolName: 'tool', content: 'new output' };
-    expect(await state.append('thread-a', { turns: [result] })).toMatchObject({ tokenCount: 7 });
+    expect(await state.append('thread-a', { turns: [result] })).toMatchObject({ tokenCount: null });
   });
 
   it('serializes interleaved operations per Thread while keeping Threads independent', async () => {

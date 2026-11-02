@@ -23,8 +23,8 @@ export interface ContextStateInput {
   branchId?: string | null;
   /** Canonical boundary used to construct the projection; guards late historical projections. */
   sourceThrough?: number;
-  /** Count for the complete replacement turns; never reuse an earlier projection's count. */
-  tokenCount: number;
+  /** Count for the complete replacement turns; null means the next provider request must establish it. */
+  tokenCount: number | null;
   turns: PromptTurn[];
   provenance?: ProjectionProvenance[];
 }
@@ -34,7 +34,7 @@ export interface ContextAppendInput {
   branchId?: string;
   sourceThrough?: number;
   /** Count for all turns after appending, if known. */
-  tokenCount?: number;
+  tokenCount?: number | null;
   turns: PromptTurn[];
   /** Turn indexes in this list are relative to the appended turns. */
   provenance?: ProjectionProvenance[];
@@ -97,7 +97,7 @@ export class ThreadContextState {
     const captured = clone(input);
     this.assertThreadId(threadId);
     if (captured.sourceThrough !== undefined) this.assertSourceThrough(captured.sourceThrough);
-    if (captured.tokenCount !== undefined) this.assertTokenCount(captured.tokenCount);
+    if (captured.tokenCount !== undefined && captured.tokenCount !== null) this.assertTokenCount(captured.tokenCount);
     return this.enqueue(threadId, () => {
       const state = this.state(threadId);
       if (captured.sourceThrough !== undefined) this.assertSourceThrough(captured.sourceThrough);
@@ -107,8 +107,7 @@ export class ThreadContextState {
       const branchId = captured.branchId ?? state.branchId;
       const offset = state.turns.length;
       state.turns.push(...captured.turns);
-      if (captured.turns.length > 0 && captured.tokenCount !== undefined) state.tokenCount = captured.tokenCount;
-      else if (captured.turns.some((turn) => turn.kind !== 'tool_result')) state.tokenCount = null;
+      if (captured.turns.length > 0) state.tokenCount = captured.tokenCount ?? null;
       state.provenance.push(...(captured.provenance ?? []).map((item) => ({
         ...item,
         ...(item.turnStartIndex === undefined ? {} : { turnStartIndex: item.turnStartIndex + offset }),
@@ -127,7 +126,7 @@ export class ThreadContextState {
     const captured = clone(input);
     this.assertThreadId(threadId);
     if (captured.sourceThrough !== undefined) this.assertSourceThrough(captured.sourceThrough);
-    this.assertTokenCount(captured.tokenCount);
+    if (captured.tokenCount !== null) this.assertTokenCount(captured.tokenCount);
     return this.enqueue(threadId, () => {
       const state = this.state(threadId);
       state.branchId = captured.branchId ?? null;
@@ -147,12 +146,12 @@ export class ThreadContextState {
    */
   synchronize(
     threadId: string,
-    input: Omit<ContextStateInput, 'tokenCount'> & { tokenCount?: number },
+    input: Omit<ContextStateInput, 'tokenCount'> & { tokenCount?: number | null },
     isCurrent?: () => boolean,
   ): Promise<ContextStateSnapshot> {
     const captured = clone(input);
     this.assertThreadId(threadId);
-    if (captured.tokenCount !== undefined) this.assertTokenCount(captured.tokenCount);
+    if (captured.tokenCount !== undefined && captured.tokenCount !== null) this.assertTokenCount(captured.tokenCount);
     return this.enqueue(threadId, () => {
       if (isCurrent && !isCurrent()) throw new StaleContextProjectionError();
       const state = this.state(threadId);
@@ -184,13 +183,12 @@ export class ThreadContextState {
         // tool batch settles. Its provenance then expands although the existing
         // turns remain an exact prefix, so refresh the mapping as a whole.
         state.provenance = provenance;
-        if (captured.turns.length > offset && captured.tokenCount !== undefined) state.tokenCount = captured.tokenCount;
-        else if (captured.turns.slice(offset).some((turn) => turn.kind !== 'tool_result')) state.tokenCount = null;
+        if (captured.turns.length > offset) state.tokenCount = captured.tokenCount ?? null;
       } else {
-        this.assertTokenCount(captured.tokenCount);
+        if (captured.tokenCount !== undefined && captured.tokenCount !== null) this.assertTokenCount(captured.tokenCount);
         state.turns = captured.turns;
         state.provenance = provenance;
-        state.tokenCount = captured.tokenCount!;
+        state.tokenCount = captured.tokenCount ?? null;
       }
       state.branchId = branchId;
       state.sourceThrough = sourceThrough;
@@ -222,7 +220,7 @@ export class ThreadContextState {
     const captured = clone(replacement);
     this.assertThreadId(threadId);
     if (captured.sourceThrough !== undefined) this.assertSourceThrough(captured.sourceThrough);
-    this.assertTokenCount(captured.tokenCount);
+    if (captured.tokenCount !== null) this.assertTokenCount(captured.tokenCount);
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
       throw new RangeError('Context revision must be a non-negative safe integer.');
     }
@@ -266,7 +264,7 @@ export class ThreadContextState {
       if (!prepared) return { committed: false, snapshot: current };
       const captured = clone(prepared.replacement);
       if (captured.sourceThrough !== undefined) this.assertSourceThrough(captured.sourceThrough);
-      this.assertTokenCount(captured.tokenCount);
+      if (captured.tokenCount !== null) this.assertTokenCount(captured.tokenCount);
       if (typeof prepared.commit !== 'function') throw new TypeError('Queued context commit callback is required.');
       if (!prepared.commit()) return { committed: false, snapshot: current };
       state.branchId = captured.branchId ?? null;
@@ -306,9 +304,9 @@ export class ThreadContextState {
         !isDeepStrictEqual(state.turns, committedDraft.turns.slice(0, state.turns.length))
       );
       if (replacesTurns && !tokenCountUpdated) {
-        throw new RangeError('Context replacement requires a token count.');
+        throw new RangeError('Context replacement requires an explicit token count or null state.');
       }
-      if (replacesTurns) this.assertTokenCount(committedDraft.tokenCount);
+      if (replacesTurns && committedDraft.tokenCount !== null) this.assertTokenCount(committedDraft.tokenCount);
       if (committedDraft.tokenCount !== null) this.assertTokenCount(committedDraft.tokenCount);
       state.branchId = committedDraft.branchId;
       state.tokenCount = turnsChanged && !tokenCountUpdated ? null : committedDraft.tokenCount;

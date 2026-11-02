@@ -104,7 +104,9 @@ describe('durable Thread runtime invariants', () => {
     try {
       env.runtime.updateContextManagementSettings({
         contextWindowTokens: 100_000,
-        compactionThresholdTokens: 1_000,
+        // The current projection counter is deliberately below threshold;
+        // the latest main request input + output (1,500 + 10) reaches it.
+        compactionThresholdTokens: 1_510,
         keepRecentTokens: 1,
       });
       for (let turn = 1; turn <= 4; turn += 1) {
@@ -317,7 +319,7 @@ describe('durable Thread runtime invariants', () => {
     }
   });
 
-  it('does not reuse previous provider usage when the full projection count is unknown', async () => {
+  it('triggers compaction from the latest main request input plus output when projection counting is unknown', async () => {
     const model = new FakeModel(() => response('Continued without automatic compaction.'));
     const env = await setupRuntime(model, {
       disabledBuiltinPlugins: ['pico.rolling-context'],
@@ -328,7 +330,7 @@ describe('durable Thread runtime invariants', () => {
     try {
       env.runtime.updateContextManagementSettings({
         contextWindowTokens: 100_000,
-        compactionThresholdTokens: 1_000,
+        compactionThresholdTokens: 1_510,
         keepRecentTokens: 1,
       });
       for (let turn = 1; turn <= 4; turn += 1) {
@@ -350,6 +352,52 @@ describe('durable Thread runtime invariants', () => {
       }
 
       await env.runtime.submit(thread.id, 'unknown-count-next-request', 'Continue from the recent work.');
+      await env.runtime.drain();
+
+      expect(
+        env.store
+          .listRecords(thread.id)
+          .filter((record) => record.kind === 'plugin' && record.payload.action === 'context-compacted'),
+      ).toHaveLength(1);
+      expect(model.prompts).toHaveLength(2);
+      expect(env.runtime.getThread(thread.id)?.state).not.toBe('paused');
+    } finally {
+      await env.cleanup();
+    }
+  });
+
+  it('uses the latest main request budget instead of a larger projection estimate', async () => {
+    const model = new FakeModel(() => response('Continued without compaction.'));
+    const env = await setupRuntime(model, {
+      disabledBuiltinPlugins: ['pico.rolling-context'],
+      resolveProjectionTokenCount: () => 5_000,
+      resolveContextSegmentTokenCount: () => 1,
+    });
+    const thread = env.createThread('runtime');
+    try {
+      env.runtime.updateContextManagementSettings({
+        contextWindowTokens: 10_000,
+        compactionThresholdTokens: 1_411,
+      });
+      for (let turn = 1; turn <= 4; turn += 1) {
+        const user = env.store.appendCanonical(thread.id, `below-budget-user-${turn}`, 'message', {
+          role: 'user',
+          source: 'user',
+          content: `request turn ${turn}`,
+        });
+        env.store.appendCanonical(
+          thread.id,
+          `below-budget-assistant-${turn}`,
+          'assistant',
+          assistantPayload({
+            content: `response turn ${turn}`,
+            projectionThrough: user.record.seq,
+            usage: { inputTokens: 1_400, outputTokens: 10, totalTokens: 1_410 },
+          }),
+        );
+      }
+
+      await env.runtime.submit(thread.id, 'below-budget-next-request', 'Continue from the recent work.');
       await env.runtime.drain();
 
       expect(

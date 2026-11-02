@@ -173,6 +173,112 @@ const DEFAULT_MISCELLANEOUS_SETTINGS: MiscellaneousSettings = {
   convenientModelParameters: false,
 };
 
+function latestMainRequestBudget(
+  records: readonly CanonicalRecord[],
+  selection: ThreadModelSelection,
+  projected: ProjectionInput,
+): number | null {
+  const conversation = canonicalConversationRecords(runtimeConversationProjection(records).records);
+  const latestAssistant = [...conversation].reverse().find((record) => record.kind === 'assistant');
+  if (!latestAssistant) return null;
+  const payload = objectValue(latestAssistant.payload);
+  if (!payload || payload.model !== selection.model) return null;
+  if (typeof payload.provider === 'string' && payload.provider !== selection.provider) return null;
+  if (typeof payload.modelId === 'string' && payload.modelId !== selection.modelId) return null;
+  if (typeof payload.adapterId === 'string' && payload.adapterId !== selection.adapterId) return null;
+
+  const executionId = latestAssistant.id.endsWith(':assistant')
+    ? latestAssistant.id.slice(0, -':assistant'.length)
+    : null;
+  const modelInputRecord = executionId
+    ? [...records].reverse().find((record) => {
+        if (record.kind !== 'plugin') return false;
+        const modelInput = objectValue(record.payload);
+        return modelInput?.pluginId === 'pico.runtime' &&
+          modelInput.action === 'model-input-recorded' && modelInput.executionId === executionId;
+      })
+    : undefined;
+  if (modelInputRecord?.kind === 'plugin') {
+    const modelInput = objectValue(modelInputRecord.payload);
+    const priorPrompt = objectValue(modelInput?.prompt);
+    const priorProvenance = Array.isArray(modelInput?.projectionProvenance)
+      ? modelInput.projectionProvenance.filter((item): item is ProjectionProvenance =>
+          Boolean(item && typeof item === 'object' && !Array.isArray(item)),
+        )
+      : null;
+    const currentProvenance = projected.provenance ?? [];
+    const provenanceIdentity = (item: ProjectionProvenance): string => stableJson({
+      id: item.id,
+      sourcePluginId: item.sourcePluginId,
+      label: item.label,
+      kind: item.kind,
+      disposition: item.disposition,
+      canonicalStartSeq: item.canonicalStartSeq,
+      canonicalEndSeq: item.canonicalEndSeq,
+      summaryVersion: item.summaryVersion,
+      summaryResponseVisibleTokens: item.summaryResponseVisibleTokens,
+      summaryCallId: item.summaryCallId,
+    });
+    const currentById = new Map(currentProvenance.map((item) => [item.id, provenanceIdentity(item)]));
+    if (
+      !priorPrompt || priorPrompt.system !== projected.systemPrompt ||
+      stableJson(priorPrompt.tools) !== stableJson(projected.tools) || priorProvenance === null ||
+      priorProvenance.some((item) => currentById.get(item.id) !== provenanceIdentity(item)) ||
+      currentProvenance.some((item) =>
+        !priorProvenance.some((prior) => prior.id === item.id) &&
+        (item.kind === 'plugin' || item.canonicalStartSeq === undefined ||
+          item.canonicalStartSeq <= (typeof payload.projectionThrough === 'number' ? payload.projectionThrough : 0)),
+      )
+    ) return null;
+  }
+
+  // A checkpoint changes the context after this request. Do not carry its old
+  // input + output budget into the newly compacted context.
+  const compaction = activeRuntimeContextCompaction(records);
+  if (compaction?.summaryInputThroughSeq !== undefined && latestAssistant.seq <= compaction.summaryInputThroughSeq)
+    return null;
+
+  const usage = diagnosticUsage(payload.usage);
+  const inputTokens = usage?.inputTokens;
+  const outputTokens = usage?.outputTokens;
+  if (inputTokens === undefined || outputTokens === undefined) return null;
+  const total = inputTokens + outputTokens;
+  return Number.isSafeInteger(total) ? total : null;
+}
+
+function compactionBlockTokenEstimate(
+  block: readonly CanonicalRecord[],
+  previousBlock: readonly CanonicalRecord[] | undefined,
+  limit: number,
+): number {
+  const assistant = [...block].reverse().find((record) => record.kind === 'assistant');
+  const previousAssistant = previousBlock
+    ? [...previousBlock].reverse().find((record) => record.kind === 'assistant')
+    : undefined;
+  const payload = assistant ? objectValue(assistant.payload) : null;
+  const previousPayload = previousAssistant ? objectValue(previousAssistant.payload) : null;
+  const usage = diagnosticUsage(payload?.usage);
+  const previousUsage = diagnosticUsage(previousPayload?.usage);
+  // Keep provider-observed per-round input deltas when available. If a round
+  // cannot be attributed exactly, estimate from its complete Canonical records,
+  // including opaque replay and multimodal payloads, and retain the minimum two
+  // full invocations enforced by Runtime compaction.
+  const contentEstimate = estimatePromptCharacters(block, limit);
+  const sameModel = payload?.model === previousPayload?.model;
+  const providersCompatible =
+    typeof payload?.provider !== 'string' ||
+    typeof previousPayload?.provider !== 'string' ||
+    payload.provider === previousPayload.provider;
+  if (
+    sameModel && providersCompatible &&
+    usage?.inputTokens !== undefined && previousUsage?.inputTokens !== undefined
+  ) {
+    const delta = usage.inputTokens - previousUsage.inputTokens;
+    if (delta > 0) return Math.min(limit, Math.max(delta, contentEstimate));
+  }
+  return Math.max(1, contentEstimate);
+}
+
 function activeRuntimeContextCompaction(records: readonly CanonicalRecord[]) {
   return runtimeContextCompaction(records);
 }
@@ -1385,7 +1491,7 @@ export class PicoRuntime {
             sourceThrough: input.through,
             turns: ordinary.turns,
             provenance: ordinary.provenance,
-            ...(tokenCount === null ? {} : { tokenCount }),
+            tokenCount,
           }, isCurrent);
         } catch (error) {
           if (error instanceof StaleContextProjectionError) return next(input);
@@ -3329,7 +3435,6 @@ export class PicoRuntime {
       return reject('Context changed before the replacement could be prepared.');
     }
     const tokenCount = this.projectionTokenCount(candidate, selection);
-    if (tokenCount === null) return reject('The replacement has no verified provider token count.');
     const replacement = ordinaryProjectionParts(candidate);
     const result = await this.contextStates.commitIfRevision(threadId, snapshot.revision, () => ({
       replacement: {
@@ -3337,6 +3442,8 @@ export class PicoRuntime {
         sourceThrough: preview.through,
         turns: replacement.turns,
         provenance: replacement.provenance,
+        // Replaced content has a new identity. The next provider request will
+        // establish a fresh total for this complete state.
         tokenCount,
       },
       commit: () => {
@@ -3352,14 +3459,19 @@ export class PicoRuntime {
   private async autoCompactBeforeModelStep(thread: Thread): Promise<ProjectionInput | null> {
     const settings = this.getContextManagementSettings();
     const records = this.store.listRecords(thread.id);
-    let inputTokens: number | null = null;
+    let budgetTokens: number | null = null;
     try {
       const through = records.at(-1)?.seq ?? 0;
       const projectedInput = await this.projectModelInput(thread, records, through, true);
       const selection = this.threadModelSelection(thread.id);
-      inputTokens = this.projectionTokenCount(projectedInput, selection);
+      budgetTokens = latestMainRequestBudget(records, selection, projectedInput) ??
+        this.projectionTokenCount(projectedInput, selection) ?? estimatePromptCharacters({
+        systemPrompt: projectedInput.systemPrompt,
+        turns: projectedInput.turns,
+        tools: projectedInput.tools,
+      }, settings.contextWindowTokens);
       this.projectedModelSelections.set(projectedInput, structuredClone(selection));
-      if (inputTokens === null || inputTokens < settings.compactionThresholdTokens) return projectedInput;
+      if (budgetTokens < settings.compactionThresholdTokens) return projectedInput;
       // With no completed invocation there is nothing to compact. Let the
       // provider handle an oversized first message as it normally would.
       const conversation = canonicalConversationRecords(runtimeConversationProjection(records).records);
@@ -3419,7 +3531,7 @@ export class PicoRuntime {
       this.store.setPause(
         thread.id,
         true,
-        `Automatic context preparation or compaction failed${inputTokens === null ? '' : ` at ${inputTokens.toLocaleString()} reported input tokens`}, so the next model request was blocked.${failureType ? ` Failure type: ${failureType}.` : ''} Review the compaction settings or recent history, then Continue.`,
+        `Automatic context preparation or compaction failed${budgetTokens === null ? '' : ` at ${budgetTokens.toLocaleString()} budget tokens`}, so the next model request was blocked.${failureType ? ` Failure type: ${failureType}.` : ''} Review the compaction settings or recent history, then Continue.`,
       );
       this.publishThreadUpdate(thread.id);
       return null;
@@ -4578,7 +4690,11 @@ export class PicoRuntime {
         }
       }
       if (blockTokens === null) {
-        return { text: 'Cannot compact: the token count for recent history is unavailable.', severity: 'error' };
+        blockTokens = compactionBlockTokenEstimate(
+          block,
+          index > 0 ? completed[index - 1] : undefined,
+          keepRecentTokens,
+        );
       }
       recent.unshift(block);
       recentTokenCount = Math.min(keepRecentTokens, recentTokenCount + blockTokens);
@@ -4837,7 +4953,6 @@ export class PicoRuntime {
           [tokenAccountingRecordsKey]: commitRecords,
         };
         const tokenCount = this.projectionTokenCount(replacementProjection, this.threadModelSelection(thread.id));
-        if (tokenCount === null) throw new Error('Cannot replace context without a token count.');
         return {
           replacement: { branchId, sourceThrough: commitThrough, turns, provenance, tokenCount },
           commit: () => {

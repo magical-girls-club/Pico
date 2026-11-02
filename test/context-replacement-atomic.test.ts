@@ -57,12 +57,10 @@ describe('Runtime context replacement atomicity', () => {
     }
   });
 
-  it('rejects a candidate without a provider count before invoking commit or changing state', async () => {
+  it('commits a replacement with an unknown provider count for later reconciliation', async () => {
     const env = await setupRuntime(new FakeModel(() => response('ok')), { resolveProjectionTokenCount: () => null });
     try {
       const { thread, access, preview, candidate } = await prepare(env);
-      const beforeState = await access.contextStates.read(thread.id);
-      const beforeRecords = env.store.listRecords(thread.id);
       let commitCalls = 0;
 
       const result = await access.commitContextReplacement(thread.id, preview, candidate, () => {
@@ -70,10 +68,9 @@ describe('Runtime context replacement atomicity', () => {
         return true;
       });
 
-      expect(result.committed).toBe(false);
-      expect(commitCalls).toBe(0);
-      expect(await access.contextStates.read(thread.id)).toEqual(beforeState);
-      expect(env.store.listRecords(thread.id)).toEqual(beforeRecords);
+      expect(result.committed).toBe(true);
+      expect(commitCalls).toBe(1);
+      expect(await access.contextStates.read(thread.id)).toMatchObject({ tokenCount: null, turns: candidate.turns });
     } finally {
       await env.cleanup();
     }
