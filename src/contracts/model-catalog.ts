@@ -109,3 +109,24 @@ export interface InstanceSecrets {
   set<T>(key: string, value: T): void;
   delete(key: string): void;
 }
+
+/** Narrow model-directory capabilities used by PluginHost. */
+export interface PluginModelCatalog {
+  registerProviderType(owner: string, type: ProviderTypeContribution, driver: ProviderTypeDriver): void;
+  registerAdapter(owner: string, adapter: AdapterContribution): void;
+  listProviderTypes(): ProviderTypeContribution[];
+  listInstances(): ProviderInstance[];
+  addInstance(owner: string, typeId: string, input: { label: string; config: Record<string, unknown> }): ProviderInstance;
+  updateInstance(
+    owner: string,
+    id: string,
+    input: { label: string; config: Record<string, unknown> },
+  ): ProviderInstance;
+  removeInstance(owner: string, id: string): Promise<void>;
+  refreshInstance(id: string): Promise<CatalogModel[]>;
+  getInstanceSecrets(owner: string, id: string): InstanceSecrets;
+  listModels(): CatalogModel[];
+  matchingAdapters(modelId: string): AdapterContribution[];
+  validateSelection(selection: CatalogSelection): CatalogSelection;
+  removeOwner(owner: string): void;
+}

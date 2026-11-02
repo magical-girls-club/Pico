@@ -6,8 +6,9 @@ import type {
   ProviderTypeContribution,
   ProviderTypeDriver,
   InstanceSecrets,
+  PluginModelCatalog,
 } from '../contracts/model-catalog.js';
-import { ModelCatalog } from '../runtime/model-catalog.js';
+import { ModelCatalog } from '../model-catalog/catalog.js';
 import { ServiceError } from '../contracts/service-error.js';
 import type { ExecutorPluginContext } from '../executor/plugin-host.js';
 import type { PipelineStage, StageInputs, StageOutputs } from '../contracts/plugin-pipeline.js';
@@ -359,7 +360,7 @@ export class PluginHost {
     private readonly pluginDirectory = resolve(process.env.PICO_PLUGIN_DIR ?? join(process.cwd(), 'plugins')),
     private readonly services: PluginServices = unavailablePluginServices,
     private readonly options: PluginHostOptions = {},
-    private readonly modelCatalog: ModelCatalog = new ModelCatalog(store),
+    private readonly modelCatalog: PluginModelCatalog = new ModelCatalog(store),
   ) {}
 
   list(): LoadedPlugin[] {
