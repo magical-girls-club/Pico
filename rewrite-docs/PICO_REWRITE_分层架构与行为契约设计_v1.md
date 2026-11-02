@@ -1,6 +1,6 @@
 # Pico 重写分层架构与行为契约设计
 
-状态：待逐部分审阅的设计草案。日期：2026-11-02。行为基线：7ec6308f48c8c17bf3a2cd59cb50848734da9457。
+状态：待审阅的设计草案。初稿：2026-11-02；规则组合修订：2026-11-03。旧实现行为基线：7ec6308f48c8c17bf3a2cd59cb50848734da9457。
 
 重写保留 Pico 的现有产品能力和 WebUI 视觉，以明确的状态所有权、事务边界和协议取代集中式协调与历史反复解释。模型输入由持久维护的当前上下文生成；Thread 历史继续长期保存。Runtime 和通用 Executor 的受控行为具有可靠、可关联的记录，同时让连接、进程、容器运行状态、诊断和缓存按明确预算释放。
 
@@ -8,7 +8,7 @@
 
 ## 审阅顺序
 
-每部分可独立批注，按顺序确认相互依赖的决策。未审阅的建议不能视为实现授权。
+各部分可独立或合并审阅。先评估共同规则及其组合，再核对类型策略、参数与行为案例；未确认的产品取舍不能视为实现授权。本次修订按用户要求采用少量规则组合行为的组织原则，不代表全部具体协议及默认数值已获批准。
 
 | 部分 | 审阅范围 | 主要决策 | 状态 |
 | --- | --- | --- | --- |
@@ -63,7 +63,7 @@
 | 从 Canonical 全量重建投影，内存 ContextState 再同步 | 持久 ContextState 直接拥有当前输入结构；历史按需回查 | 用户明确要求 |
 | execution_log 尽力写入，部分行为只有 console | 强制接纳记录和状态审计，另保留可选低层诊断 | 用户明确要求 |
 | 每次插件状态保存完整 map 到永久 workflow facts | 行级当前状态和局部变更；可清理审计不复制全部状态 | 资源目标下的设计建议 |
-| Executor ledger 永久保存完整输入输出 | 接收确认、结果交接、去重窗口和到期拒绝共同允许安全回收 | 协议变更建议 |
+| Executor ledger 永久保存完整输入输出 | 结果交接后回收载荷，保留不可逆的旧请求拒绝依据 | 协议变更建议 |
 | GET execution 可恢复调度 pending | GET 只观察；恢复由显式 resume 操作触发 | 行为修正建议 |
 | Host shutdown 中断，Container 和 Remote 主要停止轮询 | 默认 Runtime 退出不隐式取消外部执行；部署平台需支持任务存续 | 行为修正建议 |
 | QQ 在中间件直接 invoke，绕过权限 | 所有受控分发经过不可跳过的授权门；QQ 使用显式集成策略 | 行为修正建议 |
@@ -86,6 +86,21 @@
 本设计不重写用户工作目录，不把停止容器当成清空容器，也不把可信 Node 插件变成操作系统强沙箱。框架可完整审计其服务和分发路径；原生插件必须通过这些服务产生受控副作用，不能承诺记录任意第三方代码绕过 API 的系统行为。
 
 本部分审阅点：确认上述固定约束、保留语义、有意改变项及不扩展范围；特别确认“界面保持”覆盖视觉与操作位置，而内部存储和协议允许一次性迁移。
+
+### 1.5 共同规则及组合方式
+
+全篇按六条共同规则组织。模块只补充其领域事实和类型策略；边界表是这些规则的推导与验收案例，不是另一套调度逻辑。新增行为先说明使用哪些规则，只有现有规则无法表达时才增加核心概念。
+
+| 规则 | 必须保持的语义 | 主要组合点 |
+| --- | --- | --- |
+| G1 单一所有者与派生视图 | 每项事实只有一个 writer；查询和 projection 从已提交状态生成视图，不顺带修改业务状态、执行工具或调用模型。读取审计不改变这一点 | 当前态、插件读取、Web 状态、UI 展示枚举 |
+| G2 固定动作与可靠回执 | 有副作用动作以固定身份、目标和输入持久接纳；重复请求复用回执，异意图冲突；观察失败不证明执行失败，结果保存后才交接确认 | 消息、模型/工具、审批、更新、迁移与恢复 |
+| G3 冻结输入与适用性提交 | 异步计算使用不可变输入，在事务外运行；提交只验证该结果所属操作和所修改范围的必要条件，不要求所有无关状态停在旧版本 | 模型响应、摘要、插件后台工作、Web 迟到结果 |
+| G4 租约维持运行，引用保护存储 | 运行资源由有效活动租约保持；数据由业务/恢复引用保护。租约到期按类型释放运行资源，不解除数据引用或撤销授权 | 浏览、插件、工具保活，容器停止，结果/素材/发布资源回收 |
+| G5 容量约束接纳，控制可以收尾 | 缓冲、队列、日志有 owner/global 预算；触限限制新工作，结算、取消、ACK、释放和清理使用预留控制能力 | 并发、磁盘、输出、Outbox、慢客户端 |
+| G6 派生内容可重新取得 | 展示、缓存及投影缺失时从其生产者的状态/游标恢复，不能伪造业务事实或重做原副作用 | 快照与事件、模型草稿、日志过期、输入预览 |
+
+本文的四个层次各有位置：共同规则在本节；类型策略在对应模块；可调默认值集中在附录 D；行为库存与故障案例保留在第 11–13 部分及附录 B。旧代码中的数值仍作为行为基线注明，不因参数相同就成为新的跨模块规则。
 
 ## 2 分层组织和模块契约
 
@@ -121,7 +136,7 @@ Runtime 是这些组件的组装者。它不直接实现 Podman 命令、OAuth �
 | 模块 | 拥有的状态 | 输入和输出 | 不负责 |
 | --- | --- | --- | --- |
 | 应用命令服务 | commandId、请求摘要、执行回执、revision 前置条件 | 用户及集成命令转为已提交状态或明确拒绝 | Agent 语义推断、工具实际执行 |
-| Thread 协调器 | loopEpoch、安全边界、pause intent、活动模型和批次引用、待消费消息 | 消息、控制命令、执行结局转为下一合法动作 | 从历史猜当前状态、管理容器细节 |
+| Thread 协调器 | loopEpoch、活动步骤、owner 阻塞、Interrupt 水位、模型和批次引用、待消费消息 | 消息、控制命令、执行结局转为下一合法动作 | 从历史猜当前状态、管理容器细节 |
 | 上下文状态服务 | 当前 root、branch、revision、结构化单元、替换和来源 | append、close batch、replace range、fork、snapshot | Provider 请求、主动写记忆、启动工具 |
 | 模型目录与选择 | Provider 实例、模型目录缓存、适配器注册、选择 revision | 目录查询、完整选择校验、冻结调用目标 | Thread 调度、发送推理请求 |
 | 模型调用服务 | 逻辑 invocation、物理 attempt、取消和安全诊断 | 固定输入转完整响应或失败 | 普通 Assistant 提交、执行返回工具 |
@@ -133,7 +148,7 @@ Runtime 是这些组件的组装者。它不直接实现 Podman 命令、OAuth �
 | 插件宿主 | 注册、声明能力、插件实例生命周期 | tools、pipeline、commands、UI、state、context、audit | 直接公开整个 Runtime 或数据库 |
 | 存储单元 | 当前业务状态、历史、回执及事务 Outbox | 原子提交、快照、有限分页 | 网络等待、插件异步调用 |
 | 审计和资源服务 | journal 分段、保留政策、容量水位、GC 游标 | 可靠排错查询、受控清理和背压 | 删除工作数据、替代业务当前态 |
-| Web 会话服务 | 客户端快照、事件游标、草稿、请求代次 | Runtime DTO 转稳定展示状态 | 成为业务状态唯一持有者 |
+| Web 展示边界 | 第 12.3 节会话、列表和模型草稿各自的展示状态 | Runtime DTO 转稳定展示状态；此行只描述逻辑边界，不另设第四个 writer | 成为业务状态唯一持有者 |
 
 ### 2.3 依赖和公共端口
 
@@ -141,7 +156,7 @@ contracts 层仅依赖领域值和 DTO，不导入 Runtime、Executor 或 Web �
 
 关键端口包括 CommandPort、ThreadRepository、ContextRepository、ModelDirectory、ModelInvoker、ToolDispatcher、ExecutorClient、EnvironmentLifecycle、AuditSink、ResourceBudget 和 SecretStore。名称用于说明职责，不要求每个名称都落成一个空类。
 
-所有改变状态的端口接收 operationId、actor、预期 revision 和取消信息；跨网络的重试另有 attemptId。线程、执行和协议身份用各自类型，不靠拼接字符串再反向猜含义。Executor 的工具上下文只含 execution、workspace、工作目录、环境模式和 signal，不含 Thread 对象。
+改变状态的端口按 G2 接收 operationId、actor 和固定输入；并发编辑另带所修改实体的 expectedRevision，跨网络尝试另有 attemptId。不能给所有端口机械附加一个全局版本前置条件。线程、执行和协议身份用各自类型，不靠拼接字符串再反向猜含义。Executor 的工具上下文只含 execution、workspace、工作目录、环境模式和 signal，不含 Thread 对象。
 
 ### 2.4 可替换与不可绕过的边界
 
@@ -159,7 +174,7 @@ projection 改为对不可变 ContextReadView 的纯转换；需要持久更改�
 | --- | --- | --- |
 | 用户业务历史 | ConversationStore 的原消息、完整 Assistant、结构化工具结果、用户可见控制事实 | 长期保存，不按日志 TTL 删除；归档和隐藏不删数据 |
 | 业务当前状态 | StateStore 的 Thread、ContextState、插件行、审批、连接配置和设置 | 持久保存，事务更新；内存可卸载，不能靠诊断重建 |
-| 执行和接纳回执 | 本地 operation receipts 与 Executor admission ledger | 未确认、未转交、被当前业务引用时保护；过期后只能按到期拒绝协议回收 |
+| 执行和接纳回执 | 本地 operation receipts 与 Executor admission ledger | 未终结、未交接或被业务引用时保护；明细回收必须保留不可逆拒绝旧请求的依据，见第 7.6 节 |
 | 审计和诊断 | 有限 journal、模型输入详情、原始输出分段、trace、临时草稿 | 按时间、容量和活动引用清理；清理后业务和恢复仍正确 |
 
 工作目录、独立容器工作卷、用户安装的持久工具链、凭据、未完成审批和有效上下文均不是缓存。已被 Thread 历史引用的多模态素材和语义工具结果属于业务数据；原始连续 stdout 等排错流属于有预算的诊断，二者不能共用无差别清理。
@@ -197,9 +212,11 @@ StateStore 保存 entity 当前行、ContextState roots 和 units、待处理消
 
 Outbox 是一个事务机制，事件带明确的 audit/notification 消费目标。高频探测审计不广播给 UI；业务变化的同 eventId 可同时被审计 exporter 和通知转存器消费。各消费者有独立游标/确认，不能因其中一方失败把另一方重复当新业务执行。NotificationJournal 是有限重放副本，不是第二套业务状态；客户端是否在线不阻碍 Outbox 回收，超出通知窗口的客户端改走快照重同步。
 
+通知序号在业务事务写 notification 目标时由持久计数器分配，纯 audit 事件不占通知序号。快照在同一读取边界取得业务数据和已提交通知水位，不能用异步转存器的尾部替代。转存按通知序号推进连续水位，未完成时等待，不提前宣告追平；journal 维护最早可用水位，内容全部过期后仍能明确拒绝旧 cursor。第 12.4 节只使用这一个补放来源，不另维护浏览器快照期间的事件缓存。
+
 跨插件状态与 ContextState 的联合提交通过 MutationCoordinator 的受限 UnitOfWork：插件只可准备自身 scope 的变更和获准的上下文 proposal，服务端校验全部 revision、能力和引用，再在同一事务提交。插件不能取得任意 SQL 或修改另一个插件行。只读 projection 没有提交端口。
 
-引用目录区分强引用和软链接。历史素材、当前 Context root、保留分支、未交接结果、Summary 正文与活动调用是强引用，按 owner 事务增减。诊断详情链接是软链接，允许变 expired。原始正文可由历史和 ContextUnit 共用内容寻址 blob；不为每次快照复制一份。删除强引用目标必须拒绝或完成显式业务替换，不能由 TTL 偷偷破坏。
+按 G4，引用目录区分强引用和软链接。历史素材、当前 Context root、保留分支、未交接结果、Summary 正文与活动调用是强引用，按 owner 事务增减。诊断详情链接是软链接，允许变 expired。原始正文可由历史和 ContextUnit 共用内容寻址 blob；不为每次快照复制一份。第 10 部分统一决定候选是否可回收，不能由某个模块的 TTL 越过保护。未 ACK 的终态结果只保持存储引用，不要求 Agent 或容器一直运行。
 
 ### 3.5 状态版本和损坏恢复
 
@@ -211,23 +228,29 @@ Outbox 是一个事务机制，事件带明确的 audit/notification 消费目�
 
 ## 4 Runtime 和 Thread 调度
 
-### 4.1 当前态字段和展示状态
+### 4.1 推进需求、阻塞与活动步骤
 
-ThreadRuntimeState 至少保存 threadId、revision、loopEpoch、pauseIntent、pauseReason、stopBarrier、activeModelExecutionId、activeBatchId、inboxCursor 和待消费输入引用。活动循环 Promise、AbortController 和等待者属于进程内句柄，不持久化成恢复依据。
+Thread 只持久保存决定推进的事实：revision、loopEpoch、活动 step/model/batch 引用、inbox 消费水位、按 owner 登记的业务阻塞及 Interrupt 水位。活动 Promise、AbortController 和等待者是可重建进程句柄；idle、running、pausing、paused、model_error 和 waiting_permission 是这些事实的展示投影，不各自成为另一套可写状态。
 
-pauseIntent 保存来源 owner 和 revision，可有用户、Goal、模型错误或资源原因；展示选择当前有效原因。插件 resume 只能移除自己设置的原因，不能覆盖较新的用户 Pause。用户 Continue 是显式 Thread 控制，可以解除可继续的 Thread 屏障，但不会把 paused Goal 改为 active；部署 drain 和真实资源不可接纳仍独立生效。
+一次主步骤包含一次模型调用和它产生的完整工具批次。没有工具时，完整模型提交即闭合；有工具时，所有固定成员结算后闭合。Pause 不拆开这个边界；审批、容量和依赖就绪决定成员何时可以真正执行。
 
-idle、running、pausing、paused、model_error、waiting_permission 继续是展示投影。网络不可达、容器停止、等待调度容量和结果未确认分别记录原因及所涉组件，不扩充成不断膨胀的 Thread 业务状态枚举。
+本部分用五条规则组合行为：
 
-### 4.2 单一推进器
+| 规则 | 内容 |
+| --- | --- |
+| T1 唯一推进者 | 每 Thread 的短事务队列只有一个主推进者，外部计算在队列外等待；旧 loopEpoch 不能写入较新的步骤 |
+| T2 需求与阻塞独立 | 新消息、有效 continuation 或显式重试提供需求；新步骤仅在有需求、无适用阻塞且接纳门开放时开始 |
+| T3 已有步骤先结算 | 先处理结果、控制和已接纳动作，再考虑新步骤。Pause 只阻止下一步骤；当前步骤的合法批次继续，不隐式取消 |
+| T4 Interrupt 取消指定链 | Interrupt 请求取消其水位内的当前模型/工具，未发出的成员停止分发；按实际确认结算，不能把收到取消等同回滚成功 |
+| T5 各门只控制所属范围 | 用户/插件阻塞按 owner 保存；审批属于具体调用；资源等待和部署 drain 是接纳门，不写成用户 Pause。结果结算、取消、ACK 和释放按 G5 保持可用 |
 
-每 Thread 有一个命令队列和一个可唤醒推进器。队列串行提交短事务；网络和模型等待发生在队列外。推进器只根据当前态中的待处理项决定下一动作，不通过“最新 Assistant 后面是否有消息”的历史扫描决定续跑。
+资源等待不占模型或 Executor 执行槽。Goal active 只提供 continuation 需求，不能清除用户阻塞或绕过接纳门；Todo 不提供 continuation。插件只移除自己设置的阻塞。用户 Continue 可明确解除允许继续的 Thread 业务阻塞并提供推进需求，但不修改 paused Goal、审批决定或部署 drain。
 
-一次模型调用捕获 loopEpoch、contextRevision、branchId、完整模型选择、工具面及授权相关版本。返回时检查该调用仍属于活动步骤，防止旧回调在中断、换分支或关闭后提交。允许调用期间追加消息；这些消息保留在 inbox，不能使当前响应覆盖它们。
+### 4.2 单循环和输入边界
 
-调度优先处理存储/审计不可接纳和部署 drain，再处理 Interrupt；Pause 阻止下一步骤但允许当前 step 收尾；已有批次和审批先于新模型；安全边界先消费 inbox，再判断纯 continuation。资源等待不占模型或 Executor 执行槽，不能因 Goal active 绕过背压。
+正常循环为：结算已知结果和控制命令，推进已有步骤，在步骤闭合边界按服务端接纳序号消费 inbox，准备上下文变更，冻结输入并调用模型，提交完整响应及固定批次，调度全部合法成员，再回到结算阶段。
 
-推进顺序为：修复已确认结局的未交接结果，观察/恢复现有批次，在安全边界消费 inbox，处理已批准的上下文变更，冻结模型输入，调用模型，提交完整输出和批次，执行全部成员，关闭轮次，再判断消息或 continuation 是否要求继续。
+冻结输入时记录 loopEpoch、activeStepId、branch、输入水位、模型选择、工具面和其来源版本。模型返回只在仍属于该活动步骤时提交；它不要求调用期间所有设置和 inbox 都保持原样。新消息原文立即保存，等待下一输入边界，不覆盖或插入已经发出的请求。
 
 ```mermaid
 sequenceDiagram
@@ -236,55 +259,53 @@ sequenceDiagram
   participant S as 业务存储
   participant M as 模型服务
   participant E as 工具分发器
-  C->>T: submit messageId
-  T->>S: 原子接纳消息和 inbox
+  C->>T: submit 固定 messageId
+  T->>S: 原子保存消息 inbox 和回执
   T-->>C: durable receipt
-  T->>S: 捕获当前 ContextReadView
+  T->>S: 无阻塞且门开放时冻结输入
   T->>M: 固定 ModelInvocation
-  C->>T: 追加新消息
-  T->>S: 保存 inbox 不改在途请求
+  C->>T: 追加消息或 Pause
+  T->>S: 保存输入或阻塞 不改在途请求
   M-->>T: 完整响应及调用集合
-  T->>S: 原子提交 Assistant 和 batch
-  T->>E: 并发执行全部固定成员
-  E-->>T: 各成员结局
-  T->>S: 保存结果槽并关闭完整轮次
-  T->>S: 消费排队消息并生成下一当前态
+  T->>S: 原子提交 Assistant 和固定 batch
+  T->>E: 授权和容量允许时并发执行成员
+  E-->>T: 真实结局
+  T->>S: 保存结果槽 全部结算后闭合步骤
+  T->>T: 按需求 阻塞和接纳门决定下一步
 ```
 
-### 4.3 控制输入契约
+### 4.3 控制行为的推导案例
 
-| 输入 | 接纳、推进和记录 |
+以下案例验证 T1–T5，不增加独立恢复分支。
+
+| 输入或情境 | 由规则得到的行为 |
 | --- | --- |
-| idle 时 Message | 原子保存后唤醒；相同 ID 和请求返回原回执，不重复消费 |
-| running 时 Message | 立即保存，当前模型和整批工具完成后进入下一模型输入 |
-| paused 时 Message | 保存到 inbox，保持暂停；Child/QQ 不得默认解除用户暂停 |
-| Pause | 立即保存 pause intent；当前已开始的 step 及它产生的批次收尾，之后不发下一模型请求 |
-| Continue | 检查没有进行中的 Interrupt，清 pause/stop barrier，观察已有执行再推进；没有工作则回 idle |
-| Interrupt | 保存独立命令和水位，取消当前模型，向活动工具发中断；最终可能 completed，也可能 interrupted |
-| Interrupt 期间新消息 | 与停止命令有独立顺序；停止原步骤后处理较新输入，不重新开始原中断尝试 |
-| Retry Model | 仅失败、中断或合法空完成且未被更新工作超越的步骤；创建新 executionId，保留原尝试 |
-| 模型达到输出上限 | 保留已返回正文作为限额结局，不执行截断工具调用，暂停并给出原因 |
-| step 插件短路 | 若没有合法状态变更或已登记等待条件，停止推进并记录协议错误，禁止热循环 |
-| Goal active | 只读 continuation predicate 请求正常循环继续；pause、stop barrier 和资源门优先 |
-| 归档和隐藏 | 要求涉及 Thread 树无活动调用、审批执行或工作区变更；仅改变可见/归档状态 |
+| idle/running/paused 时收到消息 | 一律先按 G2 持久接纳和去重；只影响后续需求，当前请求不变，暂停不被清除 |
+| 模型调用期间 Pause | 保存用户阻塞；当前模型及其合法工具批次结算，T2 阻止下一步骤 |
+| Pause 时成员等待审批 | 决定仍绑定该调用；不自动允许/拒绝；其它获批成员可结算，步骤在等待期间仍未闭合 |
+| Continue | 解除被该命令明确覆盖的可继续业务阻塞；先观察已有执行，再按 T2 推进；无需求则 idle |
+| Interrupt 与新消息并发 | 接纳水位固定原取消范围；较新消息保留。原步骤确认结算后再按需求/阻塞推进；仍有未知副作用则保持可见未决，不能伪造终态跳过 |
+| Retry Model | 必须仍对应可重试边界，且没有较新工作超越；新显式意图创建新 execution，原尝试保留 |
+| 模型达到输出上限 | 记录限额结局和已返回正文，不执行截断工具调用；建立对应错误阻塞，等待显式控制 |
+| step 插件短路但不改变状态/登记等待 | 没有合法下一动作，停止推进并报告插件协议错误，不自唤醒形成热循环 |
+| Goal active 而资源不足 | 需求保持，接纳门关闭；资源恢复后重评 T2，不要求用户额外 Continue，也不自动撤销用户 Pause |
+| 归档和隐藏 | 对涉及 Thread 树验证无活动步骤、待执行审批或环境变更，再改变可见性；数据不删除 |
 
-### 4.4 批次和授权
+### 4.4 固定批次与最终授权
 
-Model commit 为每个调用保存 executionId、callId、batchId、名称、语义参数、schemaVersion、source 和稳定 target。批次成员及参数在提交后不可改变。并发上限由资源预算提供，仍允许多个成员并行；一个成员失败不取消其余成员，也不回滚它们。
+Model commit 原子保存 Assistant、executionId、callId、batchId、名称、语义参数、schemaVersion、source 和稳定 target。成员和参数提交后不变；一个成员失败不隐式取消或回滚其它成员。执行并发由预算控制，全部结算才允许下一主模型步骤。
 
-每个调用在真正产生副作用之前完成参数验证和授权绑定。审批可以长时间等待，但不占数据库事务或模型连接。授权不能因重连、重命名或同名工具切换目标而复用；目标或参数 digest 变化必须创建新的逻辑调用和决定。
+工具可见、参数合法和获授权是三个条件。每次副作用分发复核实际调用的授权与目标；已批准的参数/目标 digest 不能因重连或同名工具变更被偷换。审批等待不占数据库事务、模型连接或工具执行槽。容量及 drain 在每次新的外部接纳时生效，Pause 本身不阻止当前批次的正常分发。
 
-### 4.5 重启和关闭
+### 4.5 从相同规则恢复和关闭
 
-Runtime 启动取得数据库写入所有权，校验当前态，终结确已丢失的本地模型流，读取未完成回执并联系对应 Executor。没有观察到的远端任务保留不确定性；禁止以新 ID 重做来完成恢复。
+Runtime 启动先取得数据库单写所有权，恢复当前态及未完成回执，再开放接纳。已丢失的本地模型流记录 interrupted 并建立对应错误阻塞；远端执行按原 authority/identity 查询。需要启动已停止的绑定环境才能交接时，提交第 8.5 节有界结果恢复命令，而非让普通 query 隐式启动资源。已完成结果使用联合事务补齐历史、ContextState 和批次进度，提交后 ACK；相同 digest 已保存时只补 ACK。清空诊断不改变这条恢复路径。
 
-具体恢复为：读原 invocation 和固定目标，按原 execution identity 查询；对已终结结果执行一次本地联合事务，补齐结果、历史、ContextState 和批次进度，提交成功后再 ACK。若本地已有同 digest 结果，只重试交接确认，不再插入历史或运行工具。清空诊断日志后此流程仍须成立。
+关闭是关闭接纳门的显式 drain 命令：不开始新主步骤、辅助调用或外部工具接纳；控制与结算继续，Message 可持久排队并告知暂不推进。已分配的批次成员不能被丢掉；尚未分发的成员保存为未提交，由恢复流程观察后处理。结算/取消本地工作，释放 Runtime 自己的浏览/插件租约，保存待交接引用后关闭连接。
 
-正常关闭先进入 draining：阻止新的模型步骤、工具创建及有副作用命令接纳；已经投递的 Message 可保存为排队输入并告知调用方当前不推进。关闭后台新任务和 UI viewer 租约，结算本地模型/Runtime handler，持久记录远端待交接工作，然后关闭网络会话。默认不因 Runtime 退出中断外部 Executor 工具；这一点改变当前 Host 与 Container 的不一致行为。平台若不能让 Agent 脱离 Runtime 的进程/cgroup，必须显式报告能力限制并等待任务结束，不假称已安全脱离。
+Executor 的执行租约由其本地维护，Runtime 退出不自动取消外部工具；是否能跨服务退出存续由部署托管能力决定。不能支持时等任务结束或明确报告限制。持久 drain 只有其管理 owner 的结束/恢复命令能解除，普通 Continue 和旧回调均无权解除。
 
-drain 状态持久可查询，部署工具可等待其完成，不再仅凭某次列表为空判断没有新工作。重新启动是否解除部署 drain 由部署会话的完成协议决定，不能被旧自动回调解除。
-
-本部分审阅点：确认安全边界、并发容量和统一关闭语义；确认当前态字段足以决定续跑，历史只用于展示与证据。
+本部分审阅点：确认步骤边界、需求/阻塞/接纳门的分工，以及 Pause、Interrupt、容量恢复和关闭均由 T1–T5 推导。
 
 ## 5 当前上下文状态和管线
 
@@ -297,16 +318,16 @@ ContextState 是持久的、版本化的当前模型工作上下文。它不只�
 | ContextState | threadId、schemaVersion、revision、branchId、rootRef、closedRoundCursor、inboxCursor | 上下文状态服务 |
 | ContextUnit | unitId、kind、正文/持久 blob、sourceRefs、sourceDigest、model origin/replay metadata | 上下文状态服务 |
 | ModelRound | Assistant 单元、固定 call slots、全部结果槽、closed 标志 | Thread 和上下文联合事务 |
-| SummaryUnit | 覆盖的 unit IDs/hash、summary 内容、producer call、格式版本、计量证据 | 生成插件，提交由上下文服务验证 |
+| SummaryUnit | 直接输入、传递来源闭包及其上界、summary 内容、producer call、格式版本、计量证据 | 生成插件，提交由上下文服务验证 |
 | ContextBranch | branchId、parent/rootRef、fork boundary、当前 root | 上下文状态服务 |
 | ContextReadView | 不可变 root、revision、完整轮次、来源和待附加上下文快照 | 每次请求的冻结视图 |
 | ModelInputSnapshot | 实际 system、turns、tools、selection/adapter 版本、来源和 token source | 模型调用服务的有限诊断 |
 
 核心 unit kinds 只表达 message、model_round、summary 和通用 extension，不增加“当前意图”等由框架猜测的认知状态。摘要拥有的正文属于当前态，不能只保存一个会过期的审计地址。
 
-ContextReadView 还捕获 inputVersionVector：Thread 输入水位、Context revision、Goal/Todo/Project/Global 所用 scope revisions、权限策略、工具目录、模型选择、adapter/插件注册 generation 和 system/config revision。业务表在同一个读事务内取快照；进程内注册表用前后 generation 校验，期间变动则重取。纯投影只读取这些冻结值。
+按 G3，ContextReadView 在同一读取边界捕获实际使用的 Context root、输入水位、scope 内容、模型选择、工具定义及 system/config；注册表提供不可变 generation 快照。各来源版本用于解释本次输入，不构成要求全局状态停止变化的门槛。纯投影只读取冻结值；不读取的 scope 不加入依赖集。
 
-计算完成后在创建 InvocationSpec 的短事务里再次核对相关版本并冻结。输入范围之外仅增加 inbox 允许留给下一步；branch、目标或构造所需版本冲突则重准备。InvocationSpec 正式接纳之后的设置变化只影响新调用，不能要求已发出的旧请求返回时再读取最新插件状态冒充旧输入。
+本次准备固定调用目标和配置。创建 InvocationSpec 时只验证活动步骤、branch 和准备所需的注册能力仍适用；副作用前另查授权是否仍有效。普通记忆、Todo 等在快照后的编辑和较新 inbox 影响下一次请求，不强迫这次重做投影。模型响应按所属活动步骤提交，摘要替换按其修改范围提交，不能用同一个“所有版本都相等”条件替代二者。
 
 ### 5.2 消息、工具结果和到达顺序
 
@@ -314,19 +335,19 @@ ContextReadView 还捕获 inputVersionVector：Thread 输入水位、Context rev
 
 结果可以乱序抵达并写入各自槽位，但 ModelRound 只有在全部成员终态后闭合。重复结果按 executionId、result revision 和 digest 去重。未闭合轮次不能被 compact、rewind 边界选择或普通投影截断。
 
-用户、Child 和 QQ 消息统一按服务端接纳序号排序，不使用对方时间戳重排。相同 messageId 的不同 payload 是 conflict。没有工具的完整响应在同一提交事务中直接闭合；有工具时最后一个终态的本地事务同时关闭轮次并记录可消费 inbox 水位，下一次冻结前可再接纳更晚消息。permission pending 或永久 unknown 使轮次保持 open，释放空闲连接但保留回执、控制入口和必要引用；用户可 Interrupt 或显式处理未知结果，系统不自动造一个失败结果绕过屏障。
+按 G2/T2，用户、Child 和 QQ 消息统一获得服务端接纳序号，不使用对方时间戳重排；相同 messageId 的不同 payload 是 conflict。每次冻结明确消费水位，水位之后的消息留待后续；对话 seq 只表达历史到达次序。没有工具的完整响应在同一提交事务中闭合；有工具时最后一个终态事务关闭轮次并记录水位。permission pending 或 unknown 使轮次保持 open；连接可释放而回执、控制入口和引用保留，系统不造失败结果绕过屏障。
 
 ### 5.3 事务操作和并发
 
 公开状态操作为 appendMessage、openRound、setToolResult、closeRound、replaceRange、forkBranch、restoreCheckpoint 和 readSnapshot。输入带 expectedRevision 或捕获的 unit 集合/hash；返回新 revision 或明确 conflict。上下文服务维护自己的索引，不把任意 Canonical seq 当作当前数组下标。
 
-异步工作按“捕获、计算、复核、提交”执行：
+上下文变更按 G3 执行：
 
-1. 捕获当前 branch、root、revision、候选范围和模型/插件配置版本。
+1. 接纳固定 operationId，捕获当前 branch、root、候选范围及实际计算输入。
 2. 在事务外生成摘要或计算候选。
-3. 提交时验证原范围的 unit 身份、内容、来源、分支及策略仍匹配。
+3. 提交时验证目标 branch 及被修改范围的 unit 身份、内容和来源仍匹配；只读背景修改不自动构成写冲突。
 4. 如果只有候选范围之外增加了消息尾部，按明确定义的 suffix rebase 保留尾部；其它冲突不提交。
-5. 同一事务更新 root、来源映射、相应插件游标和业务审计 Outbox。
+5. 同一事务更新 root、来源映射、操作的应用结局和业务审计 Outbox。
 
 旧 revision 不是无条件拒绝一切的理由，也不是允许覆盖的理由；能否 rebase 由操作声明的不可变范围决定。758759d 修复过摘要等待期间新消息被遗漏，重写必须保留其行为结果。
 
@@ -334,29 +355,33 @@ ContextReadView 还捕获 inputVersionVector：Thread 输入水位、Context rev
 
 读管线按确定顺序组合基础提示、当前上下文、Goal 指令、Todo 静态工具指引、Project/Global Memory、协作说明、权限后的工具面及 Vision。插件贡献声明来源和作用域，不能因打开 Model Input 预览就发起付费摘要、修改游标或暂停 Thread。
 
-写管线消费明确的 boundary notification 或用户/工具命令，提交结构化 mutation proposal。Rolling 的封存和摘要计划、Project Memory 记录、Goal checkpoint 都属于写侧。边界事件消费游标按插件和 Thread 持久保存，重复通知不能重复生成任务；停用插件不回滚已经接纳的事实。
+写管线接纳明确的 boundary notification 或用户/工具命令，通过对应状态 owner 提交变更。Rolling 的封存和摘要计划、Project Memory 记录、Goal checkpoint 都使用 G2/G3。涉及插件状态和 ContextState 的联合修改走第 3.4 节受限 UnitOfWork；普通局部编辑不必被包装成跨服务事务。
 
 读管线允许调整未来请求中的文本和单元选择，但不得伪造已提交来源。保护的是工具协议完整性、身份和审计可解释性，不要求所有历史内容必须出现在每次模型请求。
 
-BoundaryWork 是内部可恢复的工作记录，不是新的用户 Task/Run。Thread 在闭合轮次事务中发布 boundary；插件的消费 cursor 与工作接纳在同一事务更新，身份由 plugin/generation/thread/boundary/purpose/sourceDigest 决定。worker 以原子 claim 和 fencing token 取得一次执行权，网络等待在事务外，最多保留有界待办。摘要成功先保存可复用的语义响应，再尝试 proposal；提交冲突只标 generated_not_applied，不因换 revision 再自动付费。
+BoundaryWork 只是通用操作回执的一种用途，不另设业务 Task/Run、重试器或提交状态机。Thread 在闭合轮次事务中发布 boundary；插件消费 cursor 与操作接纳原子保存。幂等身份由 plugin/thread/boundary/purpose/sourceDigest 决定，注册 generation 只用于提交适用性，不因重载而更换旧操作身份。cursor 代表通知已可靠接纳，不代表语义修改已完成；完成/失败/未应用由该操作回执表达。
 
-同一 Retry 点击的 operationId 重发只产生一次新 attempt generation，不在每次 HTTP 重试随机创建新收费调用。已失败/中断的模型尝试不会被 worker lease 到期自动重发。用户 Pause 阻止新自动辅助调用，已开始的调用允许结算；Runtime shutdown 按模型取消契约终结。插件 disable/reload 在运行中调用存在时拒绝，尚未开始的 queued work 标取消；不得让卸载后的回调提交上下文。
+purpose 的语义版本、输出格式及影响计算的配置摘要在首次接纳时冻结于回执；重复通知不能改用最新配置解释旧结果。相同语义的重载复用原回执；语义/配置变化对新 boundary 使用新快照，不自动重新收费计算已消费 boundary。旧结果不兼容新应用要求时保留但不应用，只有显式 Retry/重算命令可创建关联的新操作。注册 generation、业务语义版本和新计算意图分别承担失效检查、解释结果和授权重算的职责，不互相替代。
+
+worker 按 G2 原子取得执行权，有界排队并在事务外计算；生成的响应先保存，再按 G3 申请应用。冲突记录 generated_not_applied，不因版本变化再次付费；重启从原回执查询结果，不从 cursor 猜是否应该重做。任何租约或 worker 失效都不能把已经发出的模型调用重新变成未执行。
+
+显式 Retry 是新的操作意图，同一 Retry 的网络重发仍幂等；已有失败或中断不能因队列恢复自动收费重试。T2 的 Pause 阻止新自动辅助调用，已有调用允许结算。停用/重载统一按第 11.1 节处理；取消尚未开始的工作不回退已消费 cursor，重新启用也不自动补发旧失败调用。
 
 ### 5.5 Runtime compact 和 Rolling
 
-Runtime compact 保留为可独立使用的核心能力。它捕获完整最终结构化 Model Input，在末尾附加摘要指令，保留工具定义但拒绝执行摘要返回的调用；摘要替换可安全覆盖的旧前缀，保留近期完整轮次和所有较新 inbox。默认保留预算沿用当前 16000，至少保留两次完整调用；数值由用户设置。
+Runtime compact 保留为可独立使用的核心能力。它捕获完整最终结构化 Model Input，在末尾附加摘要指令，保留工具定义但拒绝执行摘要返回的调用；摘要替换可安全覆盖的旧前缀，保护近期完整轮次和所有较新 inbox。保留预算和最少完整调用数属于策略参数，默认见附录 D。
 
 Rolling 保留 model-round 语义：用户和 Child 消息是独立原文单元，完整 Assistant 及结果批次为 round。满足当前模型和经济参数条件时，在下一主步骤准备边界为最新完整 round 生成摘要；有摘要仍为 hot，Agent 显式 rolling_compact 通过成本门后才转 warm。生成摘要不等于替换，当前没有自动 evaluator 或自动 cold。
 
 新实现共用 SummaryUnit 和 replaceRange，不互相理解私有插件 ID。Runtime compact 可以覆盖现有 rolling summaries，但成功后原被替换单元及其来源仍可回查。Rolling 不能重复封存已由 Runtime summary 覆盖的来源。两种策略的保留、来源、失败和幂等各自可观测。
 
-Runtime compact 总结的是捕获的最终输入：遇到已有 warm summary，直接把该摘要当输入，不偷偷展开为另一份原文。新 SummaryUnit 同时保留直接输入 unit IDs 与传递的原始 source closure/hash，区分“摘要实际见过的材料”和“可回查的原始证据”。原始证据正文由业务历史强引用保存，摘要正文由当前/分支 root 强引用保存；过期请求详情不是证据的唯一存放处。
+两条策略共享一条来源规则：SummaryUnit 的直接输入、传递来源闭包和来源上界在生成时固定；当前 branch root 决定单元是否可见，replaceRange 不修改来源。Runtime compact 遇到已有 warm summary 就总结该摘要的实际内容，不偷偷展开原文；来源闭包仍可指向原始证据。原始正文由历史强引用保存，摘要正文由当前/保留分支 root 引用；请求详情过期不破坏二者。
 
 ### 5.6 分支和恢复
 
 rewind 创建新 branch root 指向可恢复单元边界，不修改旧历史。restore 指向匹配的持久 checkpoint，再建立后续活动路径。分支使用结构共享，避免每次 fork 复制整段历史；只清理无任何业务 root、历史引用或活动调用引用的临时中间版本。
 
-从很早的历史位置创建分支允许按需读取历史建立一次新的 branch state，但它是显式操作，不是常规请求构造方式。摘要来源必须全部属于该分支允许范围；摘要实际见过的较晚信息也需要绑定，不能把后来知识带回较早位置。
+从很早的历史位置创建分支可按需读取历史建立一次 branch state；这是显式命令，不是常规请求构造。分支只引用其允许范围内的单元和来源闭包，共同前缀可结构共享；摘要实际见过较晚信息就不适用于较早分支，不能只看摘要文字似乎相关便复用。
 
 rewind 输入绑定用户确认时的 Thread revision 和 inbox 水位；期间到达未见新消息则 conflict 并要求刷新。事务前已经可见但处于目标之后的消息仍归旧路径，不自动搬到新 branch；提交后的新消息属于新 branch。这样避免无声丢失新 steer，也避免把旧分支未消费输入重复消费。
 
@@ -368,7 +393,7 @@ rewind 是对话路径选择，不是整个系统时间旅行：权限、模型�
 
 每份 token observation 绑定完整模型选择、adapter、system、tools、参数、unit layout 和内容 digest。严格满足同输入加相同尾部的条件时，才可利用 Provider 用量差计量新增段。内容替换、模型变更、图片或 replay 无可靠映射时，标记 unknown 或 estimate。
 
-自动 compact 可以保留当前阈值体验，但预算以当前输入身份为准：兼容的最近请求 input 加 output、可靠的当前输入计量、明确标注的估算依次使用。272000/256000 是 Runtime 配置默认值，不宣称为所选模型能力。摘要后的输入重新计量，不能沿用旧 usage 宣称当前超限。
+自动 compact 保留阈值体验，但预算以当前输入身份为准：兼容的最近请求 input 加 output、可靠的当前输入计量、明确标注的估算依次使用。窗口/阈值配置默认见附录 D，不宣称为所选模型能力。摘要后的输入重新计量，不能沿用旧 usage 宣称当前超限。
 
 Responses cache key 继续稳定绑定 Thread；Runtime compact 沿用该身份，其他辅助用途有独立目的作用域。相同 key 不证明命中；缺失的 cache usage、TTL 和价格不伪造。Rolling 的字符加权收益保持“估算分数”含义，不能标金额或保证净节省。
 
@@ -390,13 +415,14 @@ credential reference 取得有期限的 AuthorizationLease：API key 按冻结�
 
 主模型完整响应交给 Thread 协调器原子提交；辅助模型响应交给发起方，不生成普通 Assistant 或自动执行返回工具。模型输入详情保存的是最后适配后的实际 prompt，过滤授权、内联图像字节和不可公开 replay；输入来源和 digest 仍能关联到当前状态版本。
 
-### 6.3 重试和辅助幂等
+### 6.3 调用与重试规则
+
+主调用和辅助调用共用 G2/G3：逻辑 invocation 固定目标与输入，每个物理 attempt 单独记录；只有声明的传输策略可在同一逻辑调用内尝试连接/授权恢复，不能在进程恢复、队列重领或响应失败后自动新建付费调用。Provider 差异表达为策略配置，不各自实现重试循环；具体次数和间隔集中在附录 D。
 
 | 情境 | 契约 |
 | --- | --- |
-| 普通 API-key 连接 | 沿用不自动增加 fetch 重试的默认值 |
-| ChatGPT 连接传输失败 | 只对选定传输错误有界重试，当前最多五次、默认两秒；记录每个物理 attempt |
-| 401 且支持刷新 | 强制刷新最多一次，与 fetch 共享有界预算 |
+| 普通 API-key / ChatGPT 连接 | 按该 Provider 明确配置的可重试传输错误和预算执行；每个 attempt 可关联，不推断缺失响应等于上游未发生 |
+| 401 且支持刷新 | 在固定实例/账户内按有界授权策略刷新，不换目标；与 fetch 共享预算 |
 | 429/5xx 或流/解析失败 | 不自动重生成整段回复；记录准确类别，Thread 等显式 Continue/Retry |
 | Runtime 取消 | 中止当前请求；上游自行 AbortError 不冒充用户 Interrupt |
 | 带授权重定向 | 拒绝；不得把旧密钥带到未经批准地址 |
@@ -416,306 +442,285 @@ usage 按 Provider 实际字段保存；首字延迟只统计第一个非空用�
 
 ## 7 通用 Executor 协议和连接
 
-### 7.1 配置和运行会话分开
+### 7.1 配置和运行会话
 
-ExecutorConnection 是持久配置，包含 connectionId、endpoint、secretRef、管理模式和配置 revision。ExecutorSession 是可释放的运行对象，包含协商能力、实际连接池、observedAt、bootId 和重试状态。ThreadBinding 指向固定连接/本地环境及工作区配置，不指向一个短命 socket。
+ExecutorConnection 是持久配置：connectionId、endpoint、secretRef、管理模式和配置 revision。ExecutorSession 是可释放的连接池和协商结果。ThreadBinding 固定连接、环境与工作区配置，不固定 socket。
 
-连接服务统一使用 unobserved、inactive、connecting、ready、unreachable、incompatible、draining 等内部状态。现有 UI 的 connected、compatible、inactive 和 notice 由统一 selector 映射，不增加布局。连接错误必须区分认证、协议、版本、启动、网络和资源不足。
+连接可用性只回答“此刻能否通信和执行所需操作”，不代表工具执行状态，也不决定远端任务是否仍在运行。现有 WebUI 的 connected、compatible、inactive 和 notice 由统一 selector 从观测结果映射；不增加布局。状态观测、能力探测和日志查询不启动工具或容器，也不续租。
 
-### 7.2 身份和协议协商
+### 7.2 身份和目标
 
-新协议建议引入以下身份，协议版本与旧 v2 分开协商，不静默混用：
+协议版本与旧 v2 分开协商，不静默混用。请求和回执使用以下身份：
 
-| 身份 | 寿命与用途 |
+| 身份 | 用途 |
 | --- | --- |
-| runtimeInstallationId | 当前 Runtime 数据目录的持久身份；恢复同一备份时保持 |
-| executorInstallationId | Agent 执行账本的持久身份，与 recoveryEpoch 一起确定回执权威 |
-| recoveryEpoch | Executor 侧受支持的账本恢复/克隆流程在重新开放接单前生成并持久化的新代次；普通进程重启保持 |
-| bootId | 每次 Agent 启动变化，标识进程内任务和租约是否可能丢失 |
-| connectionRevision | 固定目标地址、凭据引用及能力配置，不随瞬时断连变化 |
-| operationId | 一次逻辑协议动作，如提交、取消、更新、工作区校验 |
-| attemptId | 一次物理网络尝试；不能成为新的工具 executionId |
-| executionId 和 inputDigest | 逻辑工具执行及确切输入；重提不得更改 |
-| admissionWindow | 首次提交有效期与去重安全回收的协议凭证 |
+| runtimeInstallationId | Runtime 数据目录的持久身份；受支持的恢复流程按既定恢复规则处理 |
+| executorAuthority | `(executorInstallationId, recoveryEpoch)`，标识可查询同一接纳账本的权威 |
+| bootId | Agent 每次启动变化，用于区分进程内工作是否可能丢失 |
+| connectionRevision | 固定 endpoint、secret 引用和能力配置的版本 |
+| operationId / attemptId | 一个逻辑协议动作 / 一次物理通信尝试 |
+| executionId / inputDigest | 一次固定工具调用及其确切输入；重试不能改输入 |
+| producerSlot / producerEpoch / submissionSeq | 服务端有界提交槽、槽代次和连续接纳序号，见 7.6 |
 
-executorAuthority = (executorInstallationId, recoveryEpoch)。它只回答“是不是同一执行账本权威”，不自动证明机器、文件、工具链或用户环境没有变化。endpoint 返回不同 authority 时不能宣告旧 running 已失败，也不能把旧请求当新任务提交；应进入 authority_changed 并要求明确处理。
+不同 `executorAuthority` 不是同一回执权威：旧执行不可被当作新 authority 下的“不存在”而重提。更换 authority 后进入 `authority_changed`，由明确恢复流程处理。authority 不证明主机、文件、工具链或用户环境没有变化。
 
-握手返回 protocolVersion、agentVersion、schema capabilities、工具目录 revision、workspace 能力、输出续传、租约、更新和生命周期管理能力。只有满足所需能力才开放对应操作；兼容旧版本可以继续使用并显示手动更新，不自动替换正在使用的 Agent。
+握手协商协议版本、Agent 版本、schema 和工具目录 revision、workspace 能力、输出续传、租约及生命周期能力。只有已协商且满足要求的能力才开放操作。兼容版本继续工作并显示更新提示；不兼容时禁止新工具执行，不自动替换正在使用的 Agent。
 
-### 7.3 请求和回执
+### 7.3 固定动作协议
 
-所有协议动作使用固定 envelope：protocolVersion、operationId、attemptId、actor/producer、目标 executorAuthority、参数 digest、deadline 和必要能力版本。提交、查询、resume、取消、输出、ACK、租约及回执均绑定该 authority；握手探测可不预设目标，但其后必须固定。旧 epoch 查询返回 authority_changed，不能被当作新 epoch 的不存在并重提。工具 submission 另带 executionId、admissionWindow、tool/schema identity、workspace reference 和实际参数。Thread ID 可以由 Runtime 在审计侧关联，不能成为 Executor 的业务依赖。
+每个动作固定 `protocolVersion`、`operationId`、`attemptId`、`actor`、目标 `executorAuthority`、参数 digest、deadline 和所需能力版本。执行身份为 `(executorAuthority, producerSlot, producerEpoch, submissionSeq)`；执行提交另带固定的 `executionId` 业务关联、工具/schema identity、workspace reference 和参数。`executionId` 不是执行身份，不能通过换 seq 重试。一次通信重试沿用同一逻辑身份和 digest，只改变 attemptId。Thread ID 只在 Runtime 审计侧关联，不成为 Executor 的业务依赖。
 
-| 操作 | 规范行为 |
+| 动作 | 行为 |
 | --- | --- |
-| info 和 capabilities | 只读；记录观测与版本，不启动工具或容器 |
-| workspace validate | 校验 Executor 所见路径、真实目录和允许范围；不改变 Thread binding |
-| workspace file download | 限范围的普通文件流；记录路径引用、字节数、状态和取消，不把下载字节复制进通用审计 |
-| execution submit | 校验和持久接纳后返回 receipt；接受相同身份同 digest，拒绝同身份改输入 |
-| execution query | 纯观察；不存在、已过期和 authority_changed 明确区分，不自动 schedule |
-| execution resume accepted | 对已存在且确认尚未启动的 pending 回执显式恢复；不创建新调用 |
-| execution interrupt | 独立 operationId；记录请求与最终观察，不将“收到取消”直接等同 interrupted |
-| output read/subscribe | 按 streamId、offset、chunk digest 补读；过期返回明确范围，不能重新执行补输出 |
-| result acknowledge | Runtime 确认已原子保存结果和业务引用后回传 digest，允许 Agent 释放重复大载荷 |
-| lease heartbeat/release | 带 generation/token，只更新对应持有者，不影响其他 Runtime |
-| update | 显式排空和更新屏障，版本确认和回滚单独记录 |
+| info/capabilities | 只读观测，不启动资源、不创建租约 |
+| workspace validate | 检查 Executor 所见路径及允许范围，不改 Thread binding |
+| workspace file download | 受工作区范围限制；记录路径引用、字节数、结局与取消，不复制文件字节到通用审计 |
+| execution submit | 先校验并可靠接纳；同 identity、同 digest 返回原回执，不同 digest 冲突 |
+| execution query | 纯观察；区分不存在、已回收和 authority_changed，不调度工具 |
+| execution resume | 只恢复已接纳且确认未启动的执行；不建新调用 |
+| execution interrupt | 独立动作；“已收到请求”不等于“工具已停止” |
+| output read/subscribe | 以 stream、offset、chunk digest 续读；过期回明确缺失范围，不重跑工具 |
+| result ACK | Runtime 先原子保存结果及业务引用，再确认 terminal revision 和 digest |
+| lease heartbeat/release | 带持有者及 generation；旧 generation 不能覆盖新租约 |
+| update/recovery | 受同环境独占接纳屏障约束，作为显式管理动作记录 |
 
-GET query 不再恢复 pending 是有意变更。服务发现、健康探测、日志查看和资源检查不得隐式产生工具副作用。
+GET/query 始终无副作用。任何连接探测、状态轮询或日志查询都不能悄悄恢复 pending、续租或产生工具调用。
 
-### 7.4 提交和输出的可靠顺序
+### 7.4 接纳、执行、结果交接
 
-```mermaid
-sequenceDiagram
-  participant R as Runtime
-  participant E as Executor Agent
-  participant L as Executor 账本和输出存储
-  participant T as 工具
-  R->>R: 保存 invocation 和提交 intent
-  R->>E: submit 固定 execution identity
-  E->>L: 原子保存 accepted receipt 和审计 Outbox
-  E-->>R: durable accepted
-  E->>L: running 和启动记录
-  E->>T: 调用
-  T-->>E: output chunks 或语义结果
-  E->>L: 保存输出及 durable offset
-  E-->>R: 可续传输出或 terminal receipt
-  R->>R: 原子保存结果 历史 ContextState
-  R->>E: acknowledge result digest
-  E->>L: 标记已交接 后续按政策回收
-```
+执行分为可分别观察的接纳事实与副作用事实，不用连接状态推测执行状态：
 
-工具启动前必须有 durable accepted 和 running intent；终态回执确认前必须有可读取结果或明确的 result_persistence_failed/unknown。Executor 接受的输出分段在对外发布相应 durable offset 前落盘。语义结果可存 SQLite 或先完成内容寻址文件，再在事务中发布引用；未完成文件不能被引用为成功结果。
+1. Runtime 先持久保存 invocation、固定目标和提交 intent。
+2. Executor 校验目标、身份、输入、容量和工作区；在一个持久事务中保存接纳回执及审计 Outbox，并保护该执行。只有事务成功后才能答复 durable accepted。
+3. 工具启动通过账本原子 claim：只有一个 worker 可将 pending 转为 running 并持有 launch fencing token。执行前保存 running intent；没赢得 claim 的恢复者或并发 resume 只返回当前事实，不能再启动工具。
+4. 对外发布的输出 offset 必须已落盘。终态必须有可读语义结果，或明确标注 `result_persistence_failed` / `unknown`；不能以缺失结果伪装成功。
+5. Runtime 将终态、历史、ContextState 和批次进度原子提交后 ACK 对应 execution identity、terminal revision 和 digest。重复 ACK 的相同内容返回已确认结果；冲突 digest 或非终态 ACK 拒绝且不释放载荷。
+6. ACK 后大结果可在无其他业务引用时回收；去重凭证按 7.6 回收。未 ACK 结果受存储保护，但 ACK 等待本身不继续保持 Agent 或容器运行。
 
-工具副作用完成与结果写入之间仍可能崩溃。通用工具无法保证物理 exactly-once 或捕获进程死亡前未被系统接纳的每个字节；协议必须保留最后 durable offset、streamComplete 和 effectCertainty。不得填补虚构输出或声称回滚成功。
+通用工具不能保证物理 exactly-once：工具副作用完成到结果落盘之间仍可能崩溃；不能恢复未落盘字节或保证外部副作用回滚。保留最后 durable offset、streamComplete 和 effectCertainty，不补造输出。
 
-### 7.5 未知提交和状态恢复
+### 7.5 未知提交和恢复
 
-| 故障位置 | 恢复行为 |
+| 已知事实 | 行为 |
 | --- | --- |
-| Runtime intent 已存，尚未发送且有本进程证明 | 可以发送原 submission；证明丢失时先查询 |
-| POST 可能到达但应答丢失 | 记录 submission_unknown，按原身份查询；不自动换 ID 或新窗口重提 |
-| 查询到 accepted/pending | 可以显式恢复该已接纳任务，不创建第二条 ledger 行 |
-| 查询到 running | 继续观察；网络断连不改终态 |
-| 同账本重启且 running 无活动进程 | 确认该进程内执行已丢失，终结为 interrupted，副作用可能部分发生 |
-| 查询到 completed/failed/interrupted | 幂等接收结局；保存完成后 ACK |
-| 查不到，且首次提交是否到达无法证明 | 保持 unknown；不能由 404 推导“安全重做” |
-| 结果已交接但排错流过期 | 返回保留的语义回执和 output_expired 范围；不重跑 |
-| endpoint 换账本或数据恢复回退 | authority_changed/recovery_conflict；隔离旧未完成调用，禁止盲重放 |
+| Runtime intent 已持久且本进程证明尚未发送 | 可按原 identity 发送；证明丢失先 query |
+| 提交可能到达但应答丢失 | 记为 submission_unknown；按原 authority 和 identity 查询/重试，不换 executionId 或输入 |
+| 已接纳、尚未启动 | 仅显式 resume；以原子 claim 决定唯一启动者 |
+| 已 running 且连接断开 | 继续观察，断连不改执行终态 |
+| Agent 重启后确认无活动进程 | 终结为 interrupted/unknown，并记录副作用可能部分发生；不重跑 |
+| completed/failed/interrupted | Runtime 幂等接收；本地事务提交后 ACK |
+| 无回执且首次提交是否到达不明 | 保持 unknown；单凭 404 或新连接不能证明安全重做 |
+| 结果已交接、排错流已过期 | 返回语义回执和 output_expired 范围，不重跑 |
+| authority 改变或可检测到账本回退 | 隔离旧未完成调用，要求明确恢复决策 |
 
-### 7.6 去重回执的有限回收
+Runtime 重启按原 execution identity 查询；对已终结结果先提交本地业务事务，再 ACK。若本地已经有相同 digest，则只补 ACK，不重复插入历史或执行工具。连接关闭、Runtime 退出、工具完成、容器停止是不同事实，不能互相代替。
 
-仅给 ledger 行加 TTL 不安全：行删除后旧请求会像新任务一样再次产生副作用。推荐采用“首次提交窗口到期后拒绝”的协议，作为本部分关键待审阅选择。
+### 7.6 连续序号与有界 producer 槽
 
-Agent 向已认证 producer 签发有截止时间的 admissionWindow，签名绑定 executorAuthority 和 producer。首次提交只在窗口有效时接纳；已接纳任务可以跨窗口到期继续运行和查询。同一逻辑调用的窗口在 Runtime 首次 intent 中固定，不能为重试换窗口。窗口过期后无论该 execution 明细是否还存在，都拒绝首次接纳或再次执行。
+回收完整执行记录后，旧请求仍不能再次产生副作用。首次提交到期凭证需要额外处理签名、时钟回退和密钥轮换；连续序号则要求同一 producer 的接纳有序，但执行仍可并行。本草案选择后者：服务端提供有界 producer 槽，每槽维护当前 `producerEpoch` 和下一个期望 `submissionSeq`，不再叠加签名窗口。槽位预算见附录 D；槽满时背压注册，不删除水位或遗忘旧代来腾位置。
 
-accepted→running 必须通过账本原子 claim；并发 resume、原 worker 调度和启动恢复只允许一个 launch fencing token 获胜。没有赢得 claim 的调用只返回当前状态。新进程不能把已 running 的回执重新 claim 成同一工具重做。
+每个 Runtime 对同一 authority 复用其持久 producer 槽，所有 Thread 共用提交队列，不按 Thread、浏览或每次重连注册新槽。正常进程重启沿用槽和序号；只有数据库恢复/克隆等明确改变持久提交身份的流程才取得新代。
 
-终态大结果只有在 Runtime ACK 且没有其他业务引用后才能回收；紧凑去重凭证至少保留到窗口过期及宽限结束。之后旧窗口本身就能证明请求不可再接纳，不必永久保存每条完整输入输出。窗口签名验证不依赖可清理诊断，时间判断需要持久的时间高水位，时钟回退不能重新激活过期窗口。
+每次提交的执行身份为 `(executorAuthority, producerSlot, producerEpoch, submissionSeq)`。Runtime 必须在本地持久记录分配的身份与固定输入，之后只能原样提交、查询或取消；不能通过新的 executionId 或 seq 重试同一意图。一个槽代次内接纳序号连续：
 
-未完成和未 ACK 回执不按普通 TTL 删除；数量或字节达上限时背压新提交。Runtime 长期离线不会让 Agent 无限接纳并积累未交接输出。过期调用不允许“自动申请新窗口继续原调用”；真实新执行必须有新的用户/模型意图和新的 executionId。旧 v2 只保留在迁移工具或显式兼容连接，不允许在新协议清理后退回无期限重投。
+- Executor 只处理期望 seq。大于期望值是 gap，拒绝且不推进；producer 先补交缺失身份。每个 producer 槽的**接纳**串行，接纳后工具执行仍可并行。
+- 验证 authority、槽归属、代次及认证后，接纳/确定性业务拒绝、该 seq 的回执和水位前移在同一账本事务完成。无效认证/身份不能推进别人的水位；容量不足、draining、磁盘不可写等临时拒绝也不推进，按原身份重试。
+- 已分配的 seq 不在 Runtime 本地直接丢弃。取消命令始终指向原执行身份和 submission digest：若尚未接纳，原子保存取消回执并填入该序号，之后原 submit 只得到取消结局；若已经接纳，同一取消意图请求中断原执行；若已终态，返回真实结局。取消和 submit 在相同屏障内竞争，取消本身不启动工具。这既避免序号缺口，也不要求用户重复授权同一次取消。
+- 对仍保留回执的同 identity、同 digest 请求返回原回执；不同 digest 返回 conflict。水位已越过且明细已回收时只返回 expired 并拒绝，不承诺能比较任意旧请求的 digest，也绝不将其作为新调用接纳。
 
-窗口签名包含 key generation 和 producer 授权 generation。撤销 producer 立即禁止其旧窗口新接纳；已接纳执行仍保留，查询、取消和结果交接必须使用仍有效的授权或显式恢复授权，不能让撤销凭据继续通行。轮换签名保留旧验证材料至其窗口全部到期，不恢复旧授权。受支持的 Executor 账本备份恢复/克隆工具必须在开放接单前生成并持久化 recoveryEpoch 与新签名权威，不能从可能一并回滚的备份值推导“仍是原权威”；旧窗口全部失效，普通进程重启才可沿用原权威。不能检测任意绕过恢复流程的整盘静默回滚，因此不支持用旧 DB 冒充未回滚权威；可检测的 revision 回退一律隔离，不自动执行。
+**有界性由槽位和接纳水位提供。** 单条执行的终态载荷及明细回执在 ACK、无业务/恢复引用后可按政策回收，不必等整个 producer 代退役；每槽只常驻其代次和接纳水位，不永久保留逐执行 tombstone。回收后的旧序号由水位拒绝。
 
-result ACK 按 execution identity、terminal revision 和 digest 幂等。相同 ACK 重发返回已确认结果；不同 digest 或非终态 ACK 拒绝且不释放载荷。ACK 应答丢失由 Runtime 从已提交业务记录重发，不再重新接收或执行工具。
+只有该代全部已接纳执行终结并 ACK、且无恢复引用时，槽才可关闭旧代并递增 epoch 复用。注册只能由服务端分配代次，客户端不能重新注册旧 epoch；旧代从此禁止新接纳，查询已回收明细返回 expired。未完成/未 ACK 行另受数量和字节预算限制，触限背压，不能用 TTL 删除换取槽位复用。
 
-工具必须声明运行期限和可取消能力；建议默认最长 10 分钟，显式支持的长任务配置可更长。期限到达触发工具取消，确认进程退出后再记录终态；不响应取消则保留不确定性和 intervention_required 健康原因，占用的预算可见但不能无限接纳新工作。离线未 ACK 超过 24 小时告警而不删结果，可由原 Runtime 恢复交接，或显式导出并验证接收后解除保护。不能把 owner 离线当作撤销其执行或丢弃结果的授权。
+Runtime 数据库恢复/克隆时必须 fence 旧 producer 代，停止其新接纳，并从服务端取得新槽/epoch 后才能提交新意图；旧代仍可按原身份查询、取消、ACK 已接纳执行。未解决的旧 intent 不得改用新代重放。旧代全部完成 ACK 且无恢复引用后才能释放槽。新代槽不足时明确背压，不能遗忘旧代水位。Executor 普通进程重启保持 `executorAuthority`；受支持的 Executor 账本恢复/克隆在开放接单前生成新的 `recoveryEpoch`，旧 authority 请求不转成新 authority 的新执行。绕过受支持流程的整盘静默回滚不可保证检测，须列为不支持。
 
-本地 Message、Thread 创建和用户命令的最小幂等身份可随业务历史/实体保留；完整参数与排错副本仍可过期。辅助自动任务以所属业务版本和已消费游标防重复，不能把每次心跳包装成永久业务事实。
+心跳明细、结果大载荷和完整诊断可有限保留；最小业务幂等身份与已提交历史按业务寿命保存。默认预算和期限集中定义于附录 D；预算耗尽先背压，不删工作目录、业务历史或未交接回执。
 
 ### 7.7 工具宿主和内置工具
 
-Agent 的协议循环、租约和账本维护不能被慢文件或插件同步代码阻塞。ToolRunner 采用有界 worker/受管子进程执行，执行槽与连接槽分离；取消先请求 handler 收尾，再按已声明的进程身份终止。进程 PID 必须配 startTime/bootId 验证，不能误杀复用 PID。worker 隔离用于生命周期和响应性，不宣称为强安全沙箱。
+协议循环、租约和接纳账本不能被慢文件或插件同步代码阻塞。ToolRunner 使用有界 worker 或受管子进程；执行槽与连接槽分开。取消先请求 handler 收尾，再依据声明能力结束受管进程。PID 与 startTime/bootId 一起校验，避免误杀复用 PID。worker 隔离解决生命周期和响应性问题，不构成 OS 安全沙箱。
 
-| 工具 | 保留的正常契约 | 重写必须补足的边界 |
+| 工具 | 正常输入和输出契约 | 必须维持的边界 |
 | --- | --- | --- |
-| read_file(path) | UTF-8 文本、path、truncated；最多 60000 字符，最多读取 240004 字节，NUL 二进制拒绝 | 路径和长度在执行前校验，读取取消/deadline 可响应；不让大文件先全部进内存 |
-| read_image(path) | PNG/JPEG/WebP 签名识别，最大 4 MiB，多模态语义结果 | stat 和实际读取都限额，素材引用可持久，错误和取消可关联 |
-| search_files(pattern,path?) | JS 正则，默认 cwd；跳过 .git/node_modules/dist/target/.next/.pico，深度 18、单文件 1000000 字节、200 matches/30000 字符、单行 2000 字符，truncated 明确 | 无效 regex、越界和超时不拖住 Agent；保留 120 秒默认搜索期限 |
-| apply_patch(patch) | 文件增删改及 unified hunks，上下文严格匹配；返回 changed paths | 保留逐文件写入且不保证整 patch 回滚的语义，新增逐文件进展和取消检查；失败仍记录已经修改的文件 |
-| shell(command,timeout_ms?) | POSIX sh 或 Windows cmd，默认 120 秒，允许 1–600 秒，返回 exitCode/stdout/stderr；可读结果每路保留尾部 40000 字符 | 真正 runtime 参数校验，原始流按第 9/10 部分记录；非零退出不自动改 Execution 状态；无限输出及进程树取消明确 |
+| `read_file(path)` | UTF-8 文本、path、truncated；最多 60000 字符、读取 240004 字节；拒绝 NUL 二进制 | 执行前校验路径和长度；取消/deadline 可响应；不得先把超大文件全部读入内存 |
+| `read_image(path)` | PNG/JPEG/WebP 签名；最多 4 MiB；返回多模态语义结果 | stat 和实际读取均限额；素材引用可持久；错误和取消可关联 |
+| `search_files(pattern,path?)` | JS 正则，默认 cwd；跳过 `.git/node_modules/dist/target/.next/.pico`；深度 18；单文件 1000000 字节；最多 200 matches/30000 字符；单行 2000 字符；明确 truncated | 无效 regex、路径越界、超时不拖住 Agent；默认期限 120 秒 |
+| `apply_patch(patch)` | 文件增删改、unified hunks、严格上下文匹配；返回 changed paths | 保留逐文件写入、不保证整 patch 回滚的语义；记录进度；失败记录已改文件 |
+| `shell(command,timeout_ms?)` | POSIX sh 或 Windows cmd；默认 120 秒，允许 1–600 秒；返回 exitCode/stdout/stderr；每路可读结果保留尾部 40000 字符 | 运行时校验参数；原始流受第 9/10 部分预算约束；非零退出不自动变 execution 失败；明确无限输出和进程树取消 |
 
-scoped 模式拒绝绝对路径、上跳和真实路径/symlink 逃逸；Host 模式保持宿主路径访问能力，工作区只是 cwd，不是隔离边界。workspace download 始终是工作区内普通文件能力，不能因为 Host 工具可越目录就允许下载端点越界。shell 不通过 safePath 形成 OS 沙箱。
+scoped 模式拒绝绝对路径、上跳和真实路径/symlink 逃逸；Host 模式保持宿主路径能力，workspace 只是 cwd，不是隔离边界。下载端点始终限制在 workspace 内。shell 不通过 safePath 成为 OS 沙箱。
 
-本部分审阅点：确认新账本身份、纯查询、结果交接和到期拒绝窗口；建议首次提交窗口默认 24 小时，已接纳任务不受该时长限制。无限保留紧凑 tombstone 是替代方案，但不满足执行次数增长时非业务账本严格有界的目标。
+## 8 连接、租约和环境生命周期
 
-## 8 连接 进程 容器和工作区生命周期
+### 8.1 只保留四项独立事实
 
-### 8.1 独立的状态机
+行为由四项事实组合决定，不维护一个含糊的“活跃”布尔值：
 
-| 状态机 | 状态和约束 |
-| --- | --- |
-| 连接观测 | inactive、connecting、ready、unreachable、incompatible、draining；与执行事实分离 |
-| Agent 进程 | stopped、starting、ready、stopping、failed；有 bootId 和 supervisor 身份 |
-| 本地容器 | absent、created、running、paused、stopping、stopped、updating、recovering；owner 和 journal 独立 |
-| 工具执行 | pending、running、completed、failed、interrupted；submission/effect certainty 为附属字段 |
-| 活动租约 | held、expired、released；作用于资源保持，不表示 Thread 运行或授权 |
-| 环境变更事务 | planned、prepared、applied、verified、committed、rolling_back、recovery_required |
+1. **连接可用性：**能否与目标 authority 通信，及已观测协议/能力。
+2. **活动租约：**统一容纳 viewer、plugin 和 execution 三种来源；执行租约由 Agent 本地维护。
+3. **环境事实：**Agent/容器是否存在、运行或变更中；工作区和账本归属是谁。
+4. **独占管理操作：**Update、恢复、迁移等短期 fence 与在途临界区；它们阻止冲突操作，不是第四种常驻租约。
 
-容器被外部 pause、删除或更换时不自动猜测修复。absent 只在确认首次创建或显式重新配置时允许创建；已经存在过的独立工作环境丢失时，先暴露恢复问题，不建空容器掩盖数据丢失。
+连接断开不改执行状态；Thread 长期存在不等于租约；租约到期不等于取消；容器停止不等于删除。连接 UI 状态只由连接观测生成；执行终态从账本恢复，租约从租约账本/运行事实恢复。
 
-### 8.2 心跳和活动引用
+### 8.2 一套租约、三种需求来源
 
-租约由 runtimeInstallationId、session generation、leaseId、purpose 和随机 token 标识，purpose 为 viewer、thread、plugin 或 operation。续租带单调 renewal sequence，旧续租和旧 release 不能覆盖新状态。Agent 用自身单调时钟计算 TTL，不比较客户端墙钟。
+统一租约记录包含 owner、generation、来源、到期和环境目标；有效条件只有“当前代、未释放、未到期”。续租延长有效期，释放和到期都只移除该项活动需求。只保留三种来源：
 
-建议 TTL 60 秒，每 20 秒续租并加入小幅抖动；一个环境多条活动引用聚合成有限租约，避免每个 UI 定时器重复启动连接。运行中的工具和正在接纳的请求是 Agent 内在活动屏障，不依赖 Runtime 还能发心跳。Agent 重启后有恢复宽限，先核对账本及本地进程，再判断 idle。
-
-viewer 只在页面可见且当前 Thread 被查看时续租，断连后靠 TTL 释放；Thread 本身长期存在不保持容器运行。插件租约必须有限 TTL、有 owner 和卸载清理，不能用永久 active 标志。只读目录列表、日志查询和 inactive 状态检查不唤醒环境；用户查看 Thread 按现有体验可以唤醒。
-
-### 8.3 空闲释放顺序
-
-当所有租约到期、没有活动工具、没有接纳/更新/文件变更事务时，Agent 先建立 draining fence。此后拒绝新工具接纳，仍允许 query、interrupt、result ACK 和 release；等待已有接单临界区退出，落盘状态和日志，再结束 Agent。
-
-本地 Container supervisor 收到正常 idle 结局后结束 PID 1，使容器停止，不能被 restart policy 立即拉起。停止后释放 CPU、内存、端口监听和网络运行状态，保留容器对象、可写层、工作区及 ledger 卷。本地 Host 同样空闲退出受管 Agent；Remote Host 只释放当前客户端连接，服务端是否退出由其明确管理策略决定。
-
-ConnectionManager 在无引用且无未完成请求后关闭空闲 socket/HTTP pool，删除 session 缓存。状态轮询不能自己制造活动租约，形成“因为在查状态所以永远不空闲”的循环。
-
-### 8.4 进程与平台边界
-
-本地环境管理器为 Agent、supervisor、Podman/conmon/网络 helper 建立独立于 Runtime 服务退出的托管范围。POSIX detached 不等于脱离 systemd cgroup；不能靠 unref 保证存续。Linux 使用可验证的独立 service/scope 或外部 supervisor；其他平台实现相同生命周期端口并报告能力。
-
-Runtime 退出时只释放自身租约。用户显式 Interrupt、环境 Stop、Restart 或更新按照各自命令处理，不混入 Runtime 的网络连接关闭。显式 detach 的用户后台进程仍属于工作环境普通进程，框架不按“没有 Thread 活动”自动 kill；容器 idle stop 对这些进程的影响必须在工具/环境能力中明确，插件如需持续运行应持有有限续租或采用外部托管。
-
-### 8.5 手动更新和重启
-
-兼容版本继续工作并显示现有更新提示；不兼容则阻止新工具调用。Toolbar Update 只打开提示，用户明确提交才更新。更新前拒绝新接纳，确认没有活动执行及工作区事务，保存 bundle/version 备份和 journal，安装后验证协议、版本、账本身份及租约能力。应答丢失先查版本，不重复上传。
-
-Container Restart 仅对现有受管容器、空闲执行和无迁移事务开放；不删除容器或工作数据。旧容器升级通过一次性迁移器处理，迁移后不长期保留 health-marker、旧 runner 和新 supervisor 三套自动生命周期。回滚未完成时进入 recovery_required，后续不能继续正常工具调用。
-
-更新/重启的等待建议上限 30 秒，到期返回 busy 和具体阻挡引用，不无限等待、不隐式 Interrupt。需要先停止长任务时由用户用现有 Interrupt 再重试；无法取消的工作转人工恢复。强制停止若未来提供，必须独立显式动作并记录可能部分副作用，不藏在普通 Restart 失败重试里。
-
-### 8.6 工作区和容器归属
-
-工作区真实路径或独立 workspace volume 是业务资源。容器复用由 WorkspaceRegistry 决定，不由临时 socket 决定。多个 Thread 指向同环境时共享其生命周期引用和锁；同一真实工作区只选一个已配置容器，不因 Thread 转 Project 换掉账本。
-
-独立根 Thread 转 Project 时锁定整棵树及目标路径，检查空闲与空目标目录，规划环境采用，暂存复制并逐项检测冲突，再提交业务绑定；失败按 journal 回滚。重启后先处理未完 journal。禁止在事务提交前广播完成，禁止删除唯一文件源或仍被回执使用的旧 volume。
-
-默认自动资源释放只 stop，不删除容器、可写层、镜像和卷。通用 Podman prune 不属于清理器。若未来允许删除可重建环境，必须单独 opt-in，提供可重建声明、无业务引用证明、工作数据独立验证和恢复路径；不能仅凭“几天没用”推断可删除。
-
-本部分审阅点：确认 idle stop 默认、独立托管范围、跨 Runtime 租约和工作数据保护；容器自动删除保持关闭。
-
-## 9 行为记录和排错契约
-
-### 9.1 记录层级
-
-| 层级 | 必须回答的问题 | 可靠性 |
+| 来源 | 续租主体 | 何时建立/释放 |
 | --- | --- | --- |
-| 业务事实和当前状态 | 用户提交了什么、系统接纳了什么、现在哪一步、已确认结果是什么 | 原子持久，业务保留 |
-| 操作审计 | 谁因何原因，在何目标、版本和状态下执行了什么，如何结束 | 接纳后可靠，有限保留 |
-| 原始排错流 | stdout/stderr、模型输入详情、分段输出、协议解析细节 | 按接纳边界落盘，有大小/时间/敏感信息政策 |
-| 指标和聚合 | 连接成功率、延迟、字节、调用数、资源水位 | 可重建或聚合；不能代替单次接纳回执 |
+| viewer | Runtime 的统一连接/租约管理器 | 浏览器页面可见且正在查看绑定该 Executor 的 Thread 时建立；离开、隐藏、切换或断连后释放/到期 |
+| plugin | 同一个 Runtime 管理器 | 活跃插件声明有限保活需求；停用、卸载或租约到期后释放。保活语义与 viewer 相同 |
+| execution | Executor Agent 本地 | 接纳事务原子建立 execution 租约；从 accepted/pending 开始，持续到工具终态，不依赖 Runtime 在线 |
 
-可靠记录不等于永久记录。日志期内每个受控动作可追踪；超期后历史和必要回执仍正确，界面明确细节已过期。不能用抽样丢掉必须记录的提交、终态、授权或清理决定。
+Runtime 的租约管理器为 viewer/plugin 汇总需求并发送心跳；UI 和插件不各自维护 Executor 心跳连接。多个 Thread/插件需求在同环境聚合续租；活动从无到有建立新 generation，旧 generation heartbeat/release 不能覆盖或删除新代，已释放代不得由迟到续租复活。Agent 用本地单调时间判定到期。execution 由 Agent 根据已接纳账本在本地续租，pending 与 running 同样受保护，终态原子释放 execution 租约。无 viewer/plugin 租约时的新 submit 可在接纳事务中建立 execution 租约，不要求先有浏览器保活。建议的 TTL、续租间隔和抖动值见附录 D。
 
-### 9.2 事件结构
+Agent 启动先恢复账本并核对受管进程，重建有效 execution 来源，完成后才启用 idle 判定并开放就绪/接纳；每次空闲判断先刷新已确认仍有效的本地来源，再应用同一到期规则。跨 boot 不沿用旧单调时钟绝对值；无法证明旧工具仍存活就先记录其真实恢复结局，不把过期的内存租约当成执行失败或成功。
 
-事件至少包含 schemaVersion、eventId、component、eventType、operationId、attemptId、parentOperationId、actor、目标标识、相关 Thread/execution/batch、前后 revision、event time、duration、outcome、errorCode、inputDigest、outputDigest 和数据引用。跨机器顺序使用局部序号与因果关系，不按各机器时间戳强行全局排序。
+**结果存储保护不续租。** execution 到终态就释放运行租约；即使结果尚未 ACK，也必须持久保护结果并允许恢复，但不继续占用运行容器或 Agent 进程。若 Runtime 仍在查看 Thread，viewer 租约会独立保活。
 
-日志级别不能决定是否保留业务必要事件。debug 可以关闭低层细节，但不能关闭 accepted、dispatch、terminal、permission decision、context replacement、resource transition 或 cleanup result。重复请求也记录 duplicate/replayed 结局，不能伪装成新执行。
+### 8.3 接纳与停止的唯一竞争点
 
-### 9.3 Runtime 事件覆盖
+Executor 的接纳、execution 租约建立和空闲 drain 必须经过同一环境的原子屏障：
 
-| 类别 | 必须记录的动作 |
-| --- | --- |
-| 命令入口 | API/命令/集成输入的校验、接纳、拒绝、重复及取消 |
-| Thread | 创建、改名、消息投递/消费、pause/continue/interrupt、loop 进入退出、调度等待和异常 |
-| 模型 | 选择冻结、实际输入版本、物理 attempt、授权刷新结果、流终结、usage 和响应提交 |
-| 工具 | 可见面解析、参数校验、授权、批次分发、提交确定性、输出接纳、结果交接及恢复查询 |
-| 上下文 | 当前态 mutation、摘要计划/结果、replace 决定、冲突/rebase、rewind/restore、来源验证 |
-| 插件 | 加载、激活、停用、重载、注册回滚、状态修改、能力拒绝和后台任务 |
-| 集成和 MCP | 连接、配置、启动、发现工具、来源过滤/路由、调用、断线和停止 |
-| 资源和运维 | 租约、进程/容器操作、工作区迁移、更新、drain、清理候选/执行/失败、容量背压 |
-| UI 协议 | 订阅/重连、快照游标、草稿恢复结果、越权和无效消息；普通每帧渲染不写永久事实 |
+- 接纳先成功：在同一账本事务中写 accepted receipt 并建立 execution 租约；随后可启动唯一 worker。没有外部 viewer/plugin 租约也允许这样接纳。
+- drain 先成功：设置 draining fence，拒绝新接纳并返回可重试的明确状态；Runtime 可确保环境运行后，沿用原 execution identity 再提交。
+- drain 期间仍可 query、interrupt、ACK、释放租约和完成已接纳工作；不得开始新工具或工作区变更。
 
-Executor 对每个 info、validate、download、submit、query、resume、interrupt、output、ACK、lease、update 和 supervisor 动作记录对应接纳与结局。心跳可在短保留期结束后聚合统计，但保留期内的请求不能只剩一个“当前在线”布尔值。
+全部活动租约到期且没有正在处理的协议/文件临界区或环境事务时，到期即建立 drain fence；等待临界区退出并持久化结局后按 Executor 类型释放。execution 租约已覆盖所有 accepted/pending/running 工作，不另查一套“活动工具”状态。**不再叠加第二个 idle 倒计时。** 单次租约 TTL 和时限统一见附录 D。观测请求不建租约；viewer/plugin 需求可唤醒环境，显式管理操作可在短期操作范围内启动其所需环境。Thread 存续本身不保活。
 
-### 9.4 输入 输出和敏感信息
+### 8.4 统一到期结果，按类型释放资源
 
-精确执行参数与语义结果保存在受保护的业务执行记录，audit 保存 digest、来源及安全摘要，避免在多处复制潜在秘密。Provider/Executor 授权头、Cookie、token、OAuth 交换正文和完整进程环境禁止进入通用日志。脱敏在日志构造前完成，不靠前端隐藏。
-
-工具输出可能包含用户文件或敏感数据；受保护业务存储与普通诊断导出分别授权，导出默认脱敏。不能既承诺保存任意原文又宣称能自动识别所有秘密。图片和 opaque replay 通过受保护引用处理，详情只给出必要元数据。
-
-stdout/stderr 以有序分段、字节 offset 和 checksum 保存；现有工具卡继续显示原有大小的可读结果，完整已接纳排错流可以在日志期内导出。达到单任务或全局输出预算时，建议停止接纳输出并尝试取消产生无限输出的任务，记录 output_limit 和不完整范围，不能静默吞字节后标 complete。这个行为需要作为工具策略变更审阅。
-
-### 9.5 记录失败和故障语义
-
-| 情境 | 必须行为 |
-| --- | --- |
-| 接纳事务/Outbox 写失败 | 不返回成功接纳，不开始新副作用 |
-| 审计 exporter 故障 | 保留 Outbox，退避并显示水位；到上限后背压 |
-| 工具已经开始后存储失败 | 尝试停止接纳新工作，保留可用分段，结果明确 unknown/记录失败；不能把未持久结果确认成功 |
-| Runtime 未保存远端结果 | 不 ACK，Executor 保护结果供后续恢复 |
-| 进程崩溃 | 下次记录启动恢复边界、最后 durable offset 和未完成操作；不补造崩溃期间事件 |
-| 磁盘完全不可写 | 返回明确不可接纳状态；紧急只读健康信息可报告故障，不能承诺该响应也已落盘 |
-| 清理日志 | 有清理运行回执、范围、数量、字节及失败原因；不在同一批中删掉自身未导出的记录 |
-
-不递归尝试把“日志写失败”无限写回同一个失败日志。使用有界应急错误通道和持久存储恢复标记；必须承认物理存储故障和未观测输出的边界。
-
-### 9.6 排错查询
-
-提供经过认证的 operation/execution/Thread 查询和导出接口，可以看到因果链、状态版本、接纳/发送/确认、Executor 身份、最后输出水位、资源迁移 journal、清理和过期信息。先沿用现有 Model Input、Tool Card、Developer 诊断入口；详细导出可以通过运维命令提供，不为本次重写增加新页面布局。
-
-本部分审阅点：确认强制审计与有限保留并存、精确参数/结果与脱敏诊断分离、输出超预算策略，以及不保证通用副作用物理 exactly-once。
-
-## 10 资源预算和自动清理
-
-### 10.1 目标和计量范围
-
-在业务历史、工作目录和有效当前态不增加的条件下，内存、句柄、连接、运行容器、审计磁盘、缓存、临时文件和发布资源应随时间进入稳定平台，不能随打开过的 Thread 数或运行小时数持续增加。
-
-持久历史、有效上下文分支、用户记忆、最小计费/幂等索引可以随真实业务量增长，但应单独报告其大小，不能把心跳或整份状态重复快照归类为业务数据来逃避预算。计费明细若需要长期逐调用查询，只保留紧凑用量行，不复制完整 prompt 和输出。
-
-### 10.2 建议默认值
-
-以下是待审阅的初始工程预算，不是旧实现承诺。容量由全局和 owner 双重限制，先达到者生效，不能把单进程上限乘以无限环境数。
-
-| 资源 | 建议默认 | 触限行为 |
+| Executor 类型 | 全部常驻租约到期且无在途管理/文件临界区时 | 保留项 |
 | --- | --- | --- |
-| viewer/plugin 租约 | TTL 60 秒，20 秒续租 | 到期释放对应活动引用 |
-| 无引用连接池/session | 60 秒空闲 | 关闭 socket，释放定时器和 session 缓存 |
-| 无活动 Agent/Container | 60 秒空闲后排空停止 | 停进程/容器，保留全部业务数据 |
-| idle Thread 内存状态 | 5 分钟、最多 128 个，另限 32 MiB 缓存 | 卸载内存，下一次从当前态表恢复 |
-| 模型生成草稿 | 单流 128 Ki UTF-16 单元，总 2 Mi，最多 128 流 | 丢弃可恢复缓存并返回 gap，不影响完整结果持久化 |
-| WebSocket 队列 | 每客户端 1 MiB 或 1000 事件 | 提示 resync 并关闭慢连接，不拖累全 Runtime |
-| 模型并发 | 每 Runtime 4，排队长度 128 | 公平等待，超额拒绝/暂停并可解释 |
-| 工具并发 | 每 Executor 8，总待接纳 256，单批最多 64 | 有界并发；不退化成逐个同步调用 |
-| Runtime 审计与详情 | 7 天、总 256 MiB | 清理已完成且无保护引用的最旧记录 |
-| 受管 Executor 诊断 | 每环境 128 MiB，当前主机汇总 512 MiB | 统一预算，先清旧诊断，再背压新输出/工作 |
-| 心跳和普通探测明细 | 48 小时，包含在上述总额内 | 到期删除明细，可保留有界聚合 |
-| 实际模型输入详情 | 24 小时、最多 100 份/64 MiB，包含在总额内 | 旧详情标 expired，当前态正文不受影响 |
-| 单 execution 原始排错流 | 16 MiB，包含在 Executor 预算内 | 显式 output_limit，按策略取消；语义结果单独受 schema 约束 |
-| Outbox | 16 MiB 或 10000 事件 | 预警、限流；不能清理未导出事件换取继续副作用 |
-| NotificationJournal | 15 分钟、最多 10000 事件/16 MiB | 超窗口或容量回收旧通知，落后客户端 resync；不删业务事实 |
-| 临时构建/下载文件 | 完成后即清，孤立文件 24 小时 | 先核对活动事务和 journal 再清 |
-| 旧成功发布资源 | 当前和前一成功版本为回滚基线；其余退役版本兼容期最多 7 天 | 按第 12.7 节结束旧客户端兼容后清；不可删除当前/回滚保护版本 |
-| 容器对象/可写层/工作卷 | 默认不自动删除 | 只空闲 stop；显式清理另行授权 |
+| 本地受管 Host | 排空后退出受管 Agent；不把 Runtime socket 关闭当作杀任务命令 | 主机、workspace、账本和持久用户进程按其归属保留 |
+| 本地 Container | 结束 PID 1 并 stop 容器；配置不得立即自动 restart | 容器对象、可写层、workspace、账本卷和业务文件 |
+| Remote Host | Runtime 释放客户端 socket/session；不替远端服务决定退出 | 远端工作和服务端生命周期由其明确管理策略控制 |
 
-单条长任务、离线结果和故障 Outbox 可以暂时阻止一部分回收；预算不通过删业务证据解决，改用接纳背压。运行记录的“大输出”先验证 schema 的硬限额，不能等序列化完巨型对象才检查。
+运行中的 execution 租约由 Agent 本地续期，不会因 Runtime 心跳丢失而被 idle stop 打断。pending 和 running 都受保护，终态释放租约；未 ACK 结果另由持久存储规则保护。用户显式 Interrupt、Stop、Restart 或 Update 才触发对应操作，不混同于连接释放。用户 detach 的进程归工作环境管理，普通空闲不自动 kill；容器 stop 对它的影响按环境能力说明。
 
-### 10.3 清理算法
+Runtime、Agent、supervisor、Podman/conmon/network helper 的托管范围必须独立于 Runtime 服务退出并可验证。POSIX detached/unref 不等于脱离 systemd cgroup；平台能力不同要明确报告，不声称所有部署都能在 Runtime 退出后保持相同执行能力。
 
-清理器单实例运行，按分区有持久游标和有限 batch，避免同时扫描所有 Thread。每次先生成候选集，再在资源 owner 的事务里复核活动执行、未 ACK、业务引用、租约、journal 和回滚保护。标记 tombstone 后移动/删除可清理 blob，最后确认账目；崩溃后可幂等继续。
+### 8.5 显式更新、恢复和迁移
 
-只有“超过保留期且无保护”才是时间候选；容量压力可先淘汰已结束诊断，但不能越过活动回执和业务引用。磁盘不足时停止新的昂贵接纳，保留恢复必需的预留空间。日志按分段回收，SQLite 使用增量空闲页回收/WAL checkpoint 的有界维护，不能每次删行都全库 VACUUM。
+所有实际协议/文件工作在有界的在途操作范围内使用环境，结束/超时就释放；这避免正在处理一次请求时被停止，不产生可永久续期的第四种活动来源。普通观测只使用已运行环境，不负责唤醒。
 
-### 10.4 不同资源的保护条件
+结果交接恢复是独立的应用命令：可由 Runtime 启动恢复自动提交，在操作范围内按需启动已有绑定环境，按原 authority/identity 查询并 ACK 已有结果，结束即释放。它不创建新工具执行、不隐式 resume pending，也不需要独占正在运行的其他工具；若需要 resume，另走原执行的显式恢复命令和最终授权。Remote 无启动管理能力时只报告可达性，不自动创建替代环境。这里的“显式”指有固定操作回执，不要求用户每次点击恢复。
 
-| 资源 | 禁止清理条件 |
+Update、账本恢复及工作区迁移是显式管理动作。操作先在同环境原子取得 exclusive admission fence：取得后拒绝新 execution 和冲突的工作区变更；必须按当前执行事实等待或拒绝，不能把排空解释成隐式 Interrupt。活动 viewer/plugin 仍可观察进度，但不能绕过 fence 接纳工作。
+
+这类动作取得同环境的短期独占操作引用；它是本次管理操作的范围，不增加第四种常驻租约。Fence 建立后拒绝新 execution，即使当前没有 viewer/plugin 租约也可启动所需的本地管理流程。操作完成、失败或转 `recovery_required` 后释放引用。只读观测不创建该引用。管理动作超时返回 busy 和具体阻挡 execution/事务；需取消工作由用户显式 Interrupt 后重试。具体等待上限见附录 D。
+
+Container Restart 仅针对现有受管容器、无活动 execution 和无迁移事务；只 stop/start，不删容器或工作数据。Update/迁移须保存 journal 和回滚所需版本，验证协议、authority、账本及租约能力后才提交；应答丢失先查询操作状态，不重复应用。未完成回滚转 `recovery_required`，阻止普通接纳，直到明确恢复。
+
+### 8.6 工作区与环境归属
+
+工作区真实路径或独立 workspace volume 是业务资源；临时 socket 不决定容器复用。WorkspaceRegistry 为同一真实工作区选定唯一已配置环境。多个 Thread 指向同环境时共享租约需求、接纳屏障和生命周期；Thread 转 Project 不更换账本或丢失来源。
+
+独立根 Thread 转 Project 时锁定整棵树及目标路径，检查空闲和空目标，规划环境采用，暂存复制并逐项检查冲突，再提交业务绑定。失败按 journal 回滚，重启先恢复未完 journal。提交前不广播成功；不删除唯一文件源或仍被回执引用的旧卷。
+
+自动资源释放只 stop，不删除容器、可写层、镜像或卷。通用 prune 不属于生命周期清理。未来如允许删除可重建环境，必须单独 opt-in，验证重建声明、无业务引用、工作数据独立及恢复路径；闲置时间不能证明可删除。
+
+## 9 行为记录、审计和排错契约
+
+### 9.1 记录对象与保留边界
+
+系统记录三类不同对象，不能以一种记录的保留期限代替另一种：
+
+| 类别 | 内容与用途 | 保留原则 |
+| --- | --- | --- |
+| 业务状态与历史 | 用户提交、已接纳事实、当前工作状态、已确认结果、上下文及其来源 | 按业务语义持久保留；不作为诊断日志清理 |
+| 接纳回执与恢复引用 | 边界动作的接纳/拒绝/结局、幂等身份、因果链、未 ACK 结果引用、清理 journal | 保留到该动作可安全重试/恢复、去重或 ACK；需要长时间查询的业务回执按业务策略保留其紧凑形式 |
+| 有限诊断资料 | 原始输入/输出分段、模型输入详情、协议细节、心跳和低层诊断 | 有明确 TTL 与容量预算；过期后删除或聚合，界面标出详情已过期 |
+
+审计的核心是受控边界动作，而不是逐行记录每个内部函数。每个会改变持久状态、跨越进程/服务边界、启动副作用或确认其结果的动作，都必须形成可查询的因果链：**接纳或拒绝 → 派发/执行（如已接纳）→ 结局或当前不确定状态**。链上包含稳定 event/operation/attempt 标识、actor、目标、父子关系、相关 revision、接纳时刻、输入摘要、数据引用、结局和错误类别。重复请求记录为 duplicate/replayed 结局，并指向原动作，不创建新的副作用。
+
+因果链只承诺记录系统已观察到的事实。发生在写入前的事件无法保证落盘；系统不得以“审计可靠”为由声称物理磁盘完全不可写后仍能持久记录错误。
+
+### 9.2 最小审计事件
+
+审计事件使用版本化结构，至少可回答：谁请求了什么、作用于哪个 owner/目标和哪个状态版本、系统是否接纳、是否派发、结果是否确认、若未确认如何恢复。跨进程排序依赖局部序号和父子因果关系，不依赖不同主机时钟的全局排序。
+
+必须覆盖的边界类别：
+
+| 类别 | 审计的边界 |
 | --- | --- |
-| Executor 结果和输入 | 未终结、未被 Runtime ACK、仍在提交窗口保护内或有恢复事务 |
-| Context unit/blob | 被当前 root、保留分支、历史素材或活动调用引用 |
-| 环境迁移快照 | journal 未 committed/rolled_back，或仍是唯一数据源 |
-| 旧发布资源 | 当前/回滚引用、兼容期限内的客户端仍可能请求 |
-| Secret | owner 配置、有效授权或恢复流程仍引用；不按日志时间清理 |
-| 工作目录/卷/可写层 | 默认全部排除自动删除；归档或隐藏不解除保护 |
-| 进程 | 非 Pico 管理、身份/PID startTime 不符、明确 detached 用户进程 |
+| 命令和消息入口 | 校验、接纳/拒绝、重复、入队、消费及取消 |
+| Runtime 控制 | pause/continue/interrupt、调度接受/等待、调用冻结、批次派发和结算 |
+| 模型和工具 | 实际调用身份、输入版本、授权结论、外部派发、流终结、输出水位、结果接纳/拒绝和恢复查询 |
+| 持久状态 | 状态变更、摘要/replace、分支切换、回执 ACK、插件状态提案的提交或冲突 |
+| 权限和插件 | 授权/拒绝、能力边界、插件激活/停用/重载及其未完成工作的处理 |
+| 资源操作 | 资源接纳/拒绝、租约变更、启动/停止、迁移 journal、清理候选/复核/结果 |
+| 管理边界 | 配置发布、兼容期结束、恢复、清理和运维操作 |
 
-### 10.5 监测和长期验收
+指标、采样和聚合帮助识别趋势，但不能替代单次动作的接纳回执或结局。逐心跳和普通探测不必成为永久业务事件。
 
-资源计量按 Runtime、Executor、环境和数据类别输出：活动/空闲连接数、租约/定时器/监听器、线程缓存、队列、各存储字节、水位、旧版资源、输出保护量和清理滞后。计量本身使用固定桶和有界标签，不能以任意 Thread ID 创建永久时间序列。
+### 9.3 原始输出和接纳水位
 
-长期测试固定业务数据集，重复切换至少 1000 次 Thread、断连重连、启停插件、容器 idle/wake、日志轮转及模拟多日时钟。运行资源应回到预算内；不能仅看堆内存而忽略 sqlite/WAL、输出文件、conmon、网络 helper、监听器、旧 release 和孤立 volume。
+输出以有序分段保存，每段具有稳定序号或 byte offset、长度和 checksum；执行记录维护最后一个已可靠接纳的水位。工具卡可展示既有大小的可读结果，诊断导出按该水位返回连续分段，并明确任何缺口或截断。对输出的接纳必须有界：逐段校验单任务和 owner/global 预算，超限后拒绝后续分段并记录 output_limit 及水位；不得先把无限输出聚入内存再一次性序列化。
 
-本部分审阅点：确认 TTL 与容量建议、背压优先、业务保护、默认只停容器，以及长期资源增长的明确验收口径。
+输出限额触发取消请求时，只表示系统发起了取消。若外部执行尚未确认停止或其最终结果尚未可靠接纳，执行仍为进行中或结果未知；不得伪造 terminal、完成 ACK 或成功结果。后续查询确认结局，再进入对应终态。语义结果及恢复所需水位受强引用保护，独立原始排错分段属于有限诊断，超期回收明确返回过期范围，不因未 ACK 而无限缓存整条排错流。
+
+### 9.4 敏感资料和查询
+
+Provider/Executor 授权头、Cookie、token、OAuth 交换正文和完整进程环境不写入通用诊断流。脱敏在构造诊断事件时完成。受保护的业务输入/结果与诊断导出采用不同授权；图片和 opaque replay 只经受保护引用访问。系统不承诺自动发现任意用户内容中的所有秘密。
+
+经过授权的查询以 operation/execution/Thread 为入口，展示接纳、派发、确认、状态 revision、父子因果关系、ACK、水位、恢复引用、过期详情和清理结果。过期详情仍可显示摘要、digest、字节范围及“详情已过期”，不得误报为从未发生。
+
+### 9.5 审计不可用与故障语义
+
+| 情境 | 行为 |
+| --- | --- |
+| 接纳所需的状态与回执不能原子提交 | 不确认接纳，不启动新的副作用 |
+| 审计/Outbox 消费暂时失败 | 保留已接纳事件和有界水位，退避；达到预算门槛后阻止新的相应动作 |
+| 外部动作已派发但结果未持久接纳 | 不 ACK；保持进行中/未知，并按恢复契约查询或接收结果 |
+| 输出写入或后续分段被拒绝 | 保留已接纳水位，标明缺口/限额；依策略请求取消，但不伪造动作结局 |
+| 进程崩溃 | 从最后持久水位、未完成回执和恢复引用继续；不补造崩溃期间不可观察的事件 |
+| 清理日志/回执 | 清理动作本身带范围、候选数、删除数、字节和失败结局；不得在同一批次删除尚未 ACK 或作为恢复依据的记录 |
+| 物理存储完全不可写 | 拒绝新的持久接纳并报告降级；不能承诺错误报告本身已落盘 |
+
+异常报告通道可以尽力提供当前健康信息，但不能以同一失效存储的递归写入实现“日志失败日志”。业务是否已发生与系统能否记录该事实是两个不同状态，必须如实呈现。
+
+**F-Audit：** 受控边界动作必须具备接纳/拒绝及可观察结局的因果链；回执不等同于永久原始日志。
+
+**F-Watermark：** 流式输出只确认连续已接纳水位；限额/取消不等于终态。
+
+## 10 资源预算、背压和回收
+
+### 10.1 预算对象
+
+资源按 Runtime 与 owner 双重计量，任一预算先到即生效；不得通过增加 Thread、Executor 或环境实例绕过全局限制。至少分别计量运行资源、持久业务状态、回执/恢复引用、有限诊断、临时文件和发布资源。计量维度包括占用字节/对象数、活动量、队列或水位、增长/清理速率及所属 owner；心跳、任意 Thread ID 等高基数字段不得变成无界永久指标序列。
+
+历史、有效上下文分支、工作目录、用户记忆和真正需要保留的业务状态允许随实际业务增长，须单列其增长，不能把完整状态快照或心跳当作业务数据规避预算。逐调用计费/幂等查询若需长期留存，只保存紧凑业务行，不复制完整 prompt、输出或诊断材料。
+
+具体 TTL、字节数、并发数、保留条数和警戒水位统一列于附录 D 的预算表；这些是可配置工程参数，不是跨模块语义规则。除单一租约 TTL 外，不再增加 Agent 空闲计时层；资源不得依靠自有 Thread 或 operation 的永久租约保持存活。
+
+### 10.2 统一预算规则
+
+- **L-Budget：** 每项有限资源同时受 owner 预算和 Runtime/global 预算约束；触及任一上限时对该类新工作背压或拒绝，不能清理仍受保护的业务事实来维持接纳。
+- **L-Reclaim：** 资源只有同时满足“属于明确可回收类别”“已到 TTL 或已选为容量压力下的回收候选”“不存在保护引用”才可回收。TTL 到期只是候选，不足以单独授权删除。
+- **L-Pressure：** 资源压力阻止新工作；它不能阻止已接纳工作的结算、ACK、取消、租约释放和清理 journal 前进。上述控制路径使用有界预留控制容量，避免数据面耗尽后 Interrupt 或释放自身也被阻塞。
+- **L-Ownership：** 运行活动租约只决定运行资源是否保持活动；业务引用或未 ACK 回执只决定存储对象能否回收。两种引用分属不同 owner/资源类型，不得互相延长或解除保护。
+
+由这些规则直接得到：达到预算但已有工作未结算时，新工作等待或拒绝；运行容器因空闲而停止，不表示其工作目录或未 ACK 结果可删；业务数据已归档也不自动释放活动执行；ACK 解除其对应恢复保护，但仍须满足该数据类别的 TTL/容量条件。
+
+### 10.3 回收流程与可回收类别
+
+清理器按资源 owner 并发安全地处理有限批次，并维护持久清理 journal：记录规则版本、资源类别、候选范围、保护检查、删除/保留结果和可恢复进度。候选生成与最终删除之间必须复核保护引用。先标记回收意图，再删除/移动可回收文件，最后提交结果；崩溃后可幂等恢复。不得因清理器失败丢失唯一数据源或未确认回执。
+
+默认可回收类别包括：无保护引用的有限诊断分段、无活动事务引用的临时下载/构建文件、已完成全部消费目标的 Outbox 副本、有限窗口外的 NotificationJournal，以及结束兼容期且无当前/回滚引用的发布产物。通知 journal 不等待浏览器 ACK；落后客户端按 G6 重取快照。清理临时文件前检查执行、迁移、发布 journal 和操作引用。数据库维护采用有界增量回收，不每次全库重写。
+
+默认排除自动删除的类别包括：业务历史、工作目录/用户卷、有效上下文或保留分支引用、当前状态、未 ACK Executor 结果、活动迁移唯一快照、当前与回滚保护版本、Secret owner 配置。停止运行资源不改变上述存储保护。未来若允许删除可重建环境，须另有明确授权、可重建声明、无业务引用证明、工作数据独立验证及恢复路径。
+
+运行进程只有在属于本系统管理且身份/PID startTime 仍匹配时才能自动停止；非管理进程、身份不符或明确 detached 的用户进程不进入清理候选。Podman 通用 prune 不属于自动回收流程。
+
+### 10.4 背压、SOAK 和验收
+
+接近预算时按类别告警并停止接纳对应的新工作，不依赖过度清理才能维持运行。Outbox、未 ACK 回执、清理 journal 和取消/释放控制通道各自计量；它们到达水位时可拒绝新的副作用，但须允许已有项目的 ACK、恢复和释放继续推进。若连预留控制容量或持久介质都不可用，应明确进入不可持久接纳状态；物理介质完全不可写时不保证回执继续落盘。
+
+SOAK 验收固定业务工作集，持续重复 Thread 切换、断连重连、插件启停、资源 idle/唤醒、输出限额、日志轮转、未 ACK 恢复、临时文件中断清理和时钟推进。分别观察内存、句柄/监听器、连接/租约、队列、分段字节及水位、SQLite/WAL、Executor/容器/辅助进程、临时文件、旧发布资源和清理滞后。运行资源应回到预算范围；业务状态按业务增长单列；诊断存储应在 TTL/容量候选且无保护后有界回收。只看堆内存或单一“容器已停止”指标不足以证明稳定。
+
+附录 D 集中维护具体预算默认值和 SOAK 负载参数；修改参数不改变 L-Budget、L-Reclaim、L-Pressure、L-Ownership 的语义。
 
 ## 11 插件和完整功能契约
 
@@ -723,9 +728,9 @@ stdout/stderr 以有序分段、字节 offset 和 checksum 保存；现有工具
 
 插件 manifest 声明 id、version、API version、Runtime/Executor/UI entrypoints、模型调用能力、默认工具可见性、所需服务能力和明确的管线顺序。重复 ID、无效工具 schema、路由或 UI 贡献整项拒绝，不能半注册。
 
-注册先暂存、校验后原子发布；有活动 invocation 的旧插件 generation 保持到工作结束，或拒绝本次重载，不强制替换运行中的 handler。注册失败清理内存贡献；已经通过服务提交的持久业务写不反转。初始化迁移和后台动作是独立、可审计命令，不靠一个跨 await 的 activate 全库事务。
+注册先暂存、校验后原子发布。停用和重载只有一条规则：插件仍有在途业务调用时返回 busy，空闲时关闭接纳、取消未开始的工作，再原子移除/替换注册；不同时运行多代业务 handler。读取冻结视图不构成另一代业务调用，返回结果仍须通过 owner/generation 检查。注册失败清理暂存贡献，已提交业务写不反转；初始化迁移是独立命令，不靠跨 await 的 activate 全库事务。
 
-插件只能通过所属作用域 state port 修改当前态，通过 context proposal 改上下文，通过模型服务发辅助请求，通过分发器执行工具；读取历史可分页、订阅只交付提交后事件。事件订阅不是持久队列，边界任务另用持久 cursor。卸载清理 timer、listener、MessagePort、worker 和 lease，不删除业务状态或用户配置。
+插件只有两条业务接入路径：纯读取投影按 G1 生成视图；状态修改、辅助模型和工具执行按 G2/G3 进入对应 owner 的命令服务。插件 state port 只写自身 scope，上下文修改由 ContextService 验证，工具调用由 dispatcher 最终授权。事件订阅只交付已提交通知，需要可靠消费时原子保存 cursor 与操作回执；卸载释放 timer/listener/MessagePort/worker/活动租约，不删除业务状态或配置。
 
 工具注册包括 schema dialect、schema revision、参数 validator、modelOnlyArguments、取消/运行期限、语义结果大小和可选 call-set 约束。核心执行校验不依赖模型遵守 schema；不支持的 schema 方言不得假装已验证。MCP 描述与 Provider 投影可做兼容转换，执行参数仍按原目标契约验证。
 
@@ -883,11 +888,11 @@ Vision 扫描本次 input.records 中 status=completed 且顶层结果通过多�
 
 ### 12.1 视觉保持的方法
 
-保留当前 CSS/主题/public 资源、index.html 外观初始化和 CSS 导入次序，以现有 JSX 的标签、顺序、class、尺寸、文案和可访问性名称为基线。允许抽出状态和事件协调，但不新增 wrapper、不合并外观相似却语义不同的控件，不借重写改变工具栏、弹层、设置或移动端布局。
+保留当前主 WebUI 与插件 WebUI 的 CSS、主题、public 资源、`index.html` 外观初始化和 CSS 导入次序，以现有 JSX/HTML 标签、顺序、class、尺寸、文案和可访问性名称为基线。主应用样式基线以 `reference/docs/ui-styles.md`、`reference/docs/ui-style-inventory.md`、`reference/docs/ui-themes.md`、`reference/src/web/styles.css` 和 `reference/index.html` 为依据；插件页面同时盘点 `reference/plugins/*/webui` 下的 HTML、JS、CSS、图片与注册入口。状态和网络代码可重写；不能顺便重设计页面。
 
-“Model More 参数”“移动端 Toolbar More”“插件 Select”和“模型选择菜单”分别验收。样式相似不代表它们能共用一套定位和焦点行为。新增内部状态通过既有 status、notice、详情和错误区域呈现；必要的“日志过期/资源忙”内容变化单列，不改变布局。
+不得新增 wrapper、合并外观相似却语义不同的控件，或借重写改变工具栏、弹层、设置和移动端布局。“Model More 参数”“移动端 Toolbar More”“插件 Select”和“模型选择菜单”分别验收；样式相似不代表它们可以共用定位、焦点或键盘行为。新增内部状态通过现有 status、notice、详情和错误区域呈现；确有必要的“日志过期/资源忙”文案变化单列，不改变布局。保持主题角色、portal 行为、响应式断点、个人背景图的本地存储范围和跨标签同步语义。
 
-建议固定 1440×900、1024×768、768×1024、390×844、320×640 视口及同一字体、主题、缩放和固定测试数据，保存视觉基线。覆盖 light、dark、可用插件主题、个人背景、portal、移动侧栏和 More；动画和时间字段固定后比图。DOM/CSS 等价不是截图验证，截图等价也不替代键盘、触屏和焦点验证。
+视觉验收使用固定字体、主题、缩放、测试数据和视口，对比主页面与插件 UI 基线；视口尺寸和差异容限由附录 D 给出。覆盖 light、dark、可用插件主题、个人背景、portal、移动侧栏和 More；固定动画与时间字段后比图。DOM/CSS 等价不是截图验证，截图等价也不替代键盘、触屏和焦点验证。
 
 ### 12.2 可见组件和输入行为库存
 
@@ -896,13 +901,13 @@ Vision 扫描本次 input.records 中 status=completed 且顶层结果通过多�
 | UI01 | AuthGate 初载、token 登录、登出 | 状态未明时等待/可重试，合法会话才进入 App；网络故障不直接认定凭据失效 |
 | UI02 | 欢迎/空页新建入口 | 保持创建 Thread、Project 和设置位置；不把 Chat、Host、Container、Remote 的选择合并 |
 | UI03 | 独立 Threads 和 Projects 折叠 | 分别保持折叠状态和当前选择，沿用当前侧栏滚动结构 |
-| UI04 | 项目列表 Expand、项目展开 | 保持初始五项与每次增加五项/Thread 每页十项的体验；列表缓存不做无限预取 |
+| UI04 | 项目列表 Expand、项目展开 | 保持初始五项与每次增加五项、Thread 每页十项的体验；列表缓存不做无限预取 |
 | UI05 | 侧栏 Thread 活动排序 | 使用现有最近用户来源消息时间及既有 tie-break，普通刷新或 Agent 状态更新不改变活动含义 |
-| UI06 | 项目/Thread 切换 | 旧请求、工具列表、模型响应不能覆盖新选择；列表和快照各自在自己的 owner 内原子应用并按 generation 对账 |
+| UI06 | 项目/Thread 切换 | 旧请求、工具列表、模型响应不能覆盖新选择；列表和快照各自在自己的 owner 内按 generation 对账 |
 | UI07 | 新建 Project/Thread 表单 | 校验名称和路径类型；远端填写所选连接和远端路径；创建后固定绑定 |
 | UI08 | Thread 转 Project/附加工作区 | 现有入口和确认不变；繁忙、非空目标、冲突和恢复失败明确反馈 |
 | UI09 | 标题与 Thread 信息 | 表单草稿本地，保存后服务端持久；自动标题不能覆盖用户改名 |
-| UI10 | 归档、恢复、隐藏 | 归档停止的整棵子树；恢复仅指定 Thread，不自动恢复全部 Child；隐藏需已归档，不删除历史或工作文件 |
+| UI10 | 归档、恢复、隐藏 | 归档停止整棵子树；恢复仅指定 Thread，不自动恢复全部 Child；隐藏需已归档，不删除历史或工作文件 |
 | UI11 | Runtime/Executor 状态及 notice | 分清 Runtime 断连、Executor inactive、连接失败、版本不兼容和正在操作；状态不只靠颜色 |
 | UI12 | Toolbar 和 Native Tools | 保持锚点、行密度、badge、刷新/加载/空/错误状态；开面板不为取 schema 拉起容器 |
 | UI13 | 工具开关 | 改未来可见面，执行前复核；Project 工具在无 Project 时不能启用，MCP 默认与授权分别呈现 |
@@ -920,7 +925,7 @@ Vision 扫描本次 input.records 中 status=completed 且顶层结果通过多�
 | UI25 | Tool Card | 保留统一 card shell、折叠、可读/原始、状态和插件结果区；shell 非零退出码按错误样式显示但 Execution 可以 completed |
 | UI26 | Model Input 详情 | 展开才加载，展示实际输入及来源；超期显示 expired 而非空白或从当前状态伪造旧请求 |
 | UI27 | compact、rewind、restore | 保留事件卡和确认位置，改变活动路径后完整对账；旧路径仍可浏览 |
-| UI28 | Markdown/文件下载 | GFM 和既有修复规则保持，相对文件链接路由到所属 Thread 工作区；重写补足下载取消向上游传递 |
+| UI28 | Markdown/文件下载 | GFM 和既有修复规则保持，相对文件链接路由到所属 Thread 工作区；保持下载取消向上游传递 |
 | UI29 | Settings 导航 | 保持分组、移动页切换、方向键/Enter/Escape、焦点恢复 |
 | UI30 | Providers/模型目录设置 | 多实例卡、连接/重连/刷新/断开与掩码信息保持；密钥只提交不读回 |
 | UI31 | MCP 设置 | stdio/HTTP 编辑、确认、启动/停止、工具可见默认和错误反馈保持 |
@@ -934,31 +939,35 @@ Vision 扫描本次 input.records 中 status=completed 且顶层结果通过多�
 | UI39 | Usage 插件报告/筛选/费率、Composer 用量/TPS 和 Provider 诊断 | 保留插件既有报告页、费率编辑及 Thread 用量摘要；快速切换和乱序结果不串状态；原生 TPS/单次 Provider 诊断单独保持，不混为费用统计 |
 | UI40 | 插件宿主视图 | 隐藏 iframe 控制逻辑、宿主渲染树、slot 白名单、同插件 API/命令/页面及有界动作保持 |
 
-有异步请求或可提交操作的组件，逐项标注适用的 idle/loading/success/empty/error/disabled、重复输入、取消和迟到响应；纯展示与静态选择控件只验收实际适用状态，不虚构生命周期。组件库存用于行为验收，不能只实现正常截图。
+有异步请求或可提交操作的组件，逐项标注适用的 idle/loading/success/empty/error/disabled、重复输入、取消和迟到响应；纯展示与静态选择控件只验收实际适用状态，不虚构生命周期。上述库存覆盖主 WebUI 与 `reference/plugins/*/webui` 的现有可见能力；插件页面仍按其既有入口和 DOM/CSS 单独保存基线，不因共用宿主桥接而改布局。
 
-### 12.3 Web 客户端状态所有者
+### 12.3 Web 状态 owner 和异步结果规则
 
-SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCursor、请求 generation 和重试；ListController 拥有 Project/Thread 列表缓存与原子变更；DraftController 拥有尚未接管的模型草稿。App 保留展示组合，不各自维护第二套网络和排序算法。
+Web 层只保留三个逻辑写入者：Session owner 写当前 Thread 的快照、branch、游标和会话 generation；List owner 写 Project/Thread 列表缓存与列表分页；模型 Draft owner 写待 Canonical 接管的模型草稿展示状态。App 组合展示，不另存第二套网络状态或排序结果。浏览器 composer 草稿属于逐 Thread 的本地存储；插件视图状态属于对应插件 UI/宿主桥接，不并入模型 Draft owner。这里的 owner 是逻辑责任边界，不要求每个都实现成独立类。
 
-弹窗打开、hover、焦点、设置草稿和滚动属于页面状态；主题/背景/composer 草稿属于浏览器本地偏好；业务状态来自 Runtime。Thread notice 按 Thread ID 归属，切换不能串到另一 Thread。每次异步请求绑定 owner ID 和 generation，成功和失败都必须做所有权检查。
+唯一异步应用规则：每个请求绑定发起时的 owner 和 generation，只有该 owner 仍有效时，其成功或失败结果才能更新该 owner 的状态。切换 Thread、切换插件视图或替换对应请求会推进 generation。取消只用于释放网络、CPU 或句柄，不作为正确性保证；取消未及时生效的旧响应仍由 generation 检查拒绝。已被服务端接纳的命令不会因页面切换而撤销；其结果按原业务实体写入对应列表/会话 owner，但不得覆盖用户当前选择的其它实体。
 
-### 12.4 查询 快照和事件
+业务变更冲突使用其领域 owner 的 revision；客户端会话同步只使用 eventCursor；异步显示所有权只使用 generation。不要增加含义重叠的通用 snapshotRevision。
 
-以下版本、游标和重放属于重写协议，当前实现尚不提供完整保证。查询接口从持久当前态和有界历史页构建一致快照；snapshotRevision、当前 branch 和事件 cursor 在同一读事务中取得。cursor 是通知逻辑提交序号：业务事务在写 notification 目标时同时递增持久计数器；纯 audit 事件不占通知序号。快照取得已提交通知水位，不能只用异步 exporter 已转存的尾部。首次轻量快照可以不加载详情，但不能向 UI 提供错误活动路径。当前态读取不需等待全历史分析。
+### 12.4 快照和事件同步
 
-业务事务 Outbox 的通知目标转存到有界 NotificationJournal；完成第 3.4 节全部消费目标后允许回收 Outbox，重连从 journal 补放，不从已删除的 Outbox 或审计文件猜事件。转存严格推进连续通知水位，遇到尚未转存的事件需等待而不提前宣告追平；journal 另持久保存最早可用水位，全部内容过期后也能明确拒绝旧 cursor。两者使用同一事件身份，只有一套业务 writer。有限窗口过期时返回 resync_required，不能承诺永久重放。事件 cursor 与 Canonical record seq 分开：前者推进网络同步，后者索引历史。过滤订阅使用服务端 watermark 表达合法跳过，不能按全局序号不连续误判消息丢失。
+以下为重写协议目标；当前旧接口/事件不提供完整保证。每个查询快照在同一读取边界返回展示数据、该数据所用领域 revisions、当前 branch 和 notification eventCursor。eventCursor 是持久通知顺序，不等于 Canonical record seq；领域 revision 用于相应业务写入的冲突检查，不能相互替代。
 
-首次订阅使用 snapshot 返回的 cursor；重连提交最后完整应用 cursor。服务端返回 replaying/ready 和 watermark，或 resync_required（window_expired、cursor_invalid、overflow、branch_changed）。落在可用范围内则补放后进入 live，落在范围外则客户端保留未提交 composer 草稿并重新取快照。客户端通过已协商的 decoder 识别这些结果；不支持该版本的旧客户端由 HTTP 握手/版本门面要求刷新，不能向它发送一个无法识别的新事件后假设已处理。
+客户端只使用一条同步路径：先取得快照和 cursor，再从该 cursor 订阅有限 NotificationJournal；服务端按序补放 cursor 之后的通知，发出 live 水位后进入实时推送。Outbox 到 NotificationJournal 的提交边界、连续水位和回收条件见第 3 部分；Journal 保留窗口和上限见第 10 部分。Journal 是事件补放数据，不是第二份业务状态，也不因客户端在线与否阻止 Outbox 回收。
 
-快照请求期间暂存最多 1000 个/有界字节事件，按快照高水位重放较新事件；溢出、branch 改变或 revision 冲突转完整同步。旧请求在 Thread 切换后取消应用。当前上游/浏览器断线只影响观测，不让前端自己修改工具结局。
+过滤订阅必须携带服务端 watermark，以区分合法过滤和丢事件。除已声明的过滤 watermark 外，过期 cursor、序号缺口、branch/revision 不一致、客户端或服务端慢队列超限统一进入 `resync_required`；具体 reason 仅用于诊断，不改变恢复动作。客户端保留未提交 composer 草稿，重新取快照和新 cursor，再重新订阅。不得靠浏览器在快照请求期间另存一份事件暂存数组，也不得由局部事件自行更改工具结局。
 
-### 12.5 草稿和慢客户端
+同一 generation 内的旧快照、旧事件响应都不得覆盖新选择；generation 失效后的迟到事件直接丢弃。服务端慢客户端达到预算后发送 resync 通知并关闭连接，不能无限排队或拖住 Runtime 关闭。错误重试、退避和队列/事件预算由附录 D 给出，不添加第二套 per-component 恢复循环。
 
-模型草稿的 UI offset 继续使用 JS UTF-16 单元；Executor 原始输出使用字节 offset，协议和转换索引必须分别标识。Emoji、分段边界、重复/重叠和缺口要专门测试。
+### 12.5 三种草稿及其交接
 
-连接恢复先尝试补草稿，再按 executionId 向稳定快照交接。只有 Canonical Assistant/终态与当前活动路径匹配且已可见时撤下草稿；失败的部分文本仍不能变为普通 Assistant。草稿缓存过期或 Runtime 重启后返回 gap/unavailable，不为恢复显示重新调用模型。
+草稿分为三个互不混用的域：
 
-慢 WebSocket 客户端超过发送预算时收到 resync 提示并关闭连接；不会拖住 Runtime shutdown 或无限积累队列。重连使用有上限退避与 jitter；401 检查会话，不把普通网络错误当登出。
+1. **Composer 草稿：**浏览器逐 Thread 本地保存未提交用户文本。消息提交未确认时复用同一消息 ID；网络断开、版本刷新或快照重取不能清掉未提交文本。
+2. **模型输出草稿：**Runtime 按 executionId 持有有限可恢复缓冲，Web Draft owner 只维护展示和消费位置。Web 协议 offset 使用 UTF-16 单元；重复重叠片段去重，缺口/不匹配显示未确认并按原 execution 请求补放。与活动路径匹配的 Canonical Assistant/终态已可见后才撤下草稿。缓冲过期或 Runtime 重启后标记 gap/unavailable，不重新调用模型。
+3. **Executor 原始输出：**Executor ledger 按字节 offset 管理，不能复用模型草稿的 UTF-16 索引。超出保留窗口时显式返回 gap/过期信息；业务结果和工具结局以持久交接状态为准。
+
+失败的部分模型文字不能伪装成普通 Assistant；三类草稿的所有权、单位、预算和恢复语义独立定义。Emoji、分段边界、重复/重叠、缺口、branch 切换、Runtime/Executor 重启和 Canonical 交接均纳入验收。
 
 ### 12.6 HTTP 认证和错误
 
@@ -966,17 +975,19 @@ SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCur
 
 公共入口统一验证 DTO 的对象形状、字符串/数组/长度、游标、有限数字、枚举和状态前置条件。明确 DomainError 映射为稳定安全 code/status；未知异常不返回任意 message/cause。Secret、工作区内部路径和上游正文按授权决定，不能因排错新接口泄漏。
 
-保留旧成功 DTO 和主要路由作为现有 UI 的应用门面，新增内部协议字段通过单一适配层转换。内部 StateStore 不继续复制旧 SQLite 格式；一次迁移后不得在每个 handler 保留新旧双写分支。旧客户端不兼容时明确要求刷新，不能悄悄丢弃其命令。
+保留旧成功 DTO 和主要路由作为现有 UI 的应用门面，新增内部协议字段通过单一适配层转换。内部 StateStore 不继续复制旧 SQLite 格式；一次迁移后不得在每个 handler 保留新旧双写分支。旧客户端不兼容时明确拒绝不支持的命令并给出可识别的刷新提示，不能悄悄丢弃其命令或未提交草稿。
 
-### 12.7 客户端版本和发布资源
+### 12.7 客户端、Runtime、插件 UI 和 Agent 版本
 
-客户端初载/重连通过现有 info 门面协商 clientBuildId、协议能力和兼容截止时间。仅在新内核可安全提供旧门面时接受旧版本；重写切换时无法兼容的旧客户端使用现有连接 notice 提示刷新，并停止接纳其新命令。旧版 decoder 没有版本握手时，由它已识别的连接失败/不兼容状态触发同一刷新路径，迁移夹具必须验证，不能只为新 UI 加一个新 event type。
+Web 客户端、Runtime HTTP/WS、各插件 UI/bridge 和 Executor Agent 各自声明 build/version 与协议能力；它们独立协商，不建立要求所有组件同时升级的全局 release epoch。HTTP/WS 通过现有信息/连接门面协商：能力足够时走对应兼容适配器；不支持的命令或协议明确拒绝，并使用该客户端可识别的错误/notice 路径提示更新。旧版 decoder 未识别新事件时，不依赖它理解新的 event type 才能获得刷新提示。
 
-当前和前一成功版本保持可启动回滚；额外退役版本从退役起最多兼容 7 天，受支持客户端租约不延长该绝对截止。该版本的全部懒加载资源在其兼容期内保留，不逐文件提前删；到期先撤销 API/WS 兼容和续租，再清资源。过期资源返回明确 410/version_expired，不能回落成 index.html 导致隐晦脚本解析错误。已打开页面通过当前 notice 和初始页内的恢复逻辑提示刷新，不新增界面布局；未提交草稿保留。
+Web-only 发布只切换 Web 资源，不重启 Runtime。插件 UI 发布按插件资源版本和 bridge 能力独立管理；Agent 更新按远端 Agent 能力/ledger 协议独立管理，不为发布 Web 或插件 UI 强制同步重启。涉及共享 Runtime API/事件语义时，先确认已部署 Runtime 能提供该能力；不满足则 Web 使用兼容行为或明确拒绝，不把未部署能力当成已存在。
 
-兼容期限不是所有发布都保留 7 天的保证：建议当前/前一版本之外额外保留最多 3 个成功 release，全部成功发布资源合计最多 256 MiB。容量不够时阻止继续发布并先安排兼容版本退役；不删除仍在承诺兼容期内的资源腾空间。当前/前一版本必须计入总预算，单个 release 即超限时发布失败并给出原因。迁移/回滚的临时受保护工件单独计量，完成操作后回收。不能因用户页面长期不关闭而无限保留所有历史版本，也不能把定时刷新当成可丢未提交输入的授权。
+发布资源只在当前版本、显式回滚版本或尚在承诺兼容期的客户端/插件引用时受保护。兼容截止时撤销对应 API/WS/bridge 兼容并解除该版本资源引用，随后才回收整套 release；在线页面或租约不无限延长截止。过期资源返回明确 version-expired 结果，不回落到 `index.html` 造成脚本解析错误。已打开页面通过兼容提示刷新；刷新保留浏览器 composer 草稿。资源数量、大小、保留期和回收阈值引用附录 D；核心规则是先解除兼容/回滚引用、再整版回收，不逐文件提前删除懒加载资源。
 
-本部分审阅点：确认 UI01–UI40 和视觉基线覆盖足够，服务接口门面保留而内部状态重写；确认超期诊断和新资源状态使用现有位置呈现。
+迁移、回滚和发布按第 13 部分执行：组件版本独立，但数据库/Agent ledger/资源之间的恢复依赖必须作为同一受保护回滚集合核验；这不要求它们每次同时升级。第 13 部分应复用这里的兼容期限和资源引用术语，不另造发布 epoch 或第二套清理判据。
+
+本部分审阅点：确认 UI01–UI40 与主/插件 WebUI 视觉基线覆盖足够；确认异步应用只有 owner/generation 一条规则，快照同步只有 cursor/journal 一条路径，草稿单位按生产者区分，版本与资源按组件兼容和实际引用管理；数字预算及视口建议见附录 D。
 
 ## 13 迁移 实施和验收
 
@@ -1001,7 +1012,7 @@ SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCur
 
 新 Agent 不兼容 v2 时沿用现有不兼容提示和手动升级；不为“无感”保留永久双协议执行内核。新协议启用回执回收前，旧提交路径必须关闭或迁移；不能让旧客户端绕过到期拒绝。多台 Remote Host 可以分别迁移，未升级连接明确不可新执行而仍可诊断。Web 发布同时演练第 12.7 节的旧客户端握手、拒绝不兼容命令、懒加载、过期与保留草稿刷新，不能先清旧资源再发现旧页面无法恢复。
 
-回滚恢复一致的业务数据库、Agent ledger、窗口权威代次和客户端版本，不只回滚 JS bundle。Agent 备份恢复必须创建新的恢复代次，旧窗口失效；不能让旧备份以原接纳权威重新执行旧请求。保留恢复所需旧工件，完成验证前不清理；迁移不自动删除旧库和唯一文件源。
+迁移回滚核对受影响数据、Agent 回执权威和组件工件的依赖集合，不只回滚 JS bundle，也不要求无关组件同时回滚。Agent 账本恢复创建新的 recoveryEpoch；Runtime 数据恢复关闭旧 producer 代的新接纳，按第 7.6 节解决旧 intent。Web、Runtime、插件 UI 和 Agent 独立版本协商，Web-only 发布不隐式恢复或重启 Agent。恢复工件持有明确保护引用，完成后才解除；迁移不自动删除旧库和唯一文件源。
 
 ### 13.2 实施切片
 
@@ -1034,10 +1045,10 @@ SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCur
 | A10 | Agent 在副作用前/后崩溃 | 有接纳证据，最后输出水位明确，不声称无副作用 |
 | A11 | 两客户端并发 resume、query 和 interrupt | 只有一个启动 claim，GET 无副作用 |
 | A12 | terminal ACK 丢失/重复/冲突 digest | 同 ACK 幂等，冲突不释放载荷 |
-| A13 | admissionWindow 过期、时钟回退、签名轮换、备份恢复 | 旧请求永不重新接纳，恢复代次变化可观察 |
-| A14 | 多 Runtime/Thread 共享环境，旧 release 延迟 | 不撤销别人的租约，不提前停止运行任务 |
+| A13 | producer 序号重复/乱序/缺口/取消、明细回收、槽复用和备份恢复 | 接纳水位原子推进，旧 seq/epoch 永不重新接纳，槽及未交接回执有界 |
+| A14 | 多 Runtime/Thread/插件共享环境，旧租约释放延迟、Runtime 退出 | 同一租约规则；不撤销别人的引用，工具在本地续租，终态未 ACK 仅保护存储 |
 | A15 | idle/wake/start 和 draining 同时到达 | fence 有单一胜者，新工具拒绝可重试，不丢任务 |
-| A16 | Runtime 退出而外部工具继续 | 受支持托管范围保持任务，重启查询并交接结果 |
+| A16 | Runtime 退出而外部工具继续；终态未 ACK 后环境停止 | 本地执行租约保持任务，启动先恢复来源；有界结果恢复可唤醒原环境并交接，不重跑工具 |
 | A17 | 长任务、取消不响应、离线未 ACK | 有 deadline/容量和 intervention_required，不无限增长或静默删除 |
 | A18 | update/restart/attach 与活动工作竞态 | 忙碌拒绝，journal 恢复，工作目录/ledger 不丢 |
 | A19 | 固定工作集上反复模型请求 | 热路径只读当前态，不按全历史长度线性重建 |
@@ -1051,9 +1062,9 @@ SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCur
 | A27 | Goal/Todo 编辑与 continuation/pause 竞争 | 用户控制优先，revision 不覆盖，exclusive 调用集有效 |
 | A28 | 权限、Child、Auto-review、QQ、MCP | 精确授权，无新入口旁路，审核失败不自动 allow |
 | A29 | 记忆来源失效、opt-out、scope 和替代 | 不越界、不伪造来源，手工/自动写区别明确 |
-| A30 | 插件加载失败/重载/停用/重复边界 | 无半注册，已接纳状态保留，句柄和租约释放 |
+| A30 | 插件加载失败/忙时重载/重复边界/语义配置变更 | 无半注册；同语义重载复用回执，变化不静默复用不兼容结果或重复收费，引用和租约释放 |
 | A31 | MCP stdio 确认变更、私网和跨站 token | 确认绑定有效目标，敏感数据不外发 |
-| A32 | 审计/Outbox/磁盘满/无限输出 | 背压、不假确认、无静默丢失或无限队列 |
+| A32 | 审计/Outbox/磁盘满/无限输出 | 新工作背压，预留控制能力允许结算/取消/释放，不假确认、不无限缓存 |
 | A33 | 日志/缓存/旧 release 自动清理 | 当前态、历史、未 ACK、工作卷和回滚引用不受影响 |
 | A34 | 快照内插事件、通知 journal 清理、过期游标、慢客户端、旧客户端和懒加载 | 一致水位、重放或 resync；受控刷新，不误删兼容资源或丢草稿 |
 | A35 | Thread 快速切换和各种迟到成功/失败 | 列表、工具、模型、Provider 诊断、插件统计、notice 不串作用域 |
@@ -1069,7 +1080,7 @@ SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCur
 
 每个 owner 必须有输入/输出/状态/错误/清理契约；公共接口的变化先改契约和行为矩阵。新增行为要说明来源、唯一 writer、事务边界、幂等身份、取消、崩溃、权限和保留政策。模块抽取不能公开整个 Runtime 或用任意类型绕过所有权。
 
-没有真实生命周期或可替换边界的代码不额外拆多层空壳；有独立副作用的代码不能只靠 UI 布尔值串接。兼容代码只留在一次迁移或明确版本门面，有退出条件。所有新 timer/map/cache/订阅都指定释放者和上限；所有新数据都说明是否业务持久、能否过期和引用关系。
+没有真实生命周期或可替换边界的代码不额外拆多层空壳；有独立副作用的代码不能只靠 UI 布尔值串接。新增边界案例先用 G1–G6、领域规则及类型策略推导，不另设特例状态；预算数值只在附录 D 维护。兼容代码只留在一次迁移或明确版本门面，有退出条件。所有新 timer/map/cache/订阅指定释放者和上限，新数据说明业务类别及引用关系。
 
 完成一部分先做该部分的输入矩阵与故障验收，再整合；不得因为整体重写而一次性合入无法审阅的所有模块。设计偏离在审阅记录里写明理由、影响和替代，不把实现者临时选择悄悄升级为产品语义。
 
@@ -1255,14 +1266,56 @@ SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCur
 | D05 | 5 | rewind 只切对话路径，当前权限/共享记忆不回退 | 当前背景明确标版本，不宣称完整系统时间旅行 |
 | D06 | 5/11 | projection 纯读取，辅助写工作独立可靠接纳 | 保留 Rolling 时机和经济门，消除预览副作用 |
 | D07 | 7 | 新协议区分 installation、recoveryEpoch、boot 和 attempt | 不证明环境相同，只防误认旧回执权威 |
-| D08 | 7 | 24 小时首次提交窗口，到期拒绝旧请求 | 换取远端去重账本可安全回收；不是任务最长时长 |
+| D08 | 7 | 有界 producer 槽、单调代次及连续接纳序号 | 同槽接纳串行、执行可并行；明细回收后仍拒绝旧身份，不引入签名到期窗口 |
 | D09 | 7 | query 纯读，pending resume 显式且原子 claim | 修正旧 GET 会启动工具的行为 |
 | D10 | 4/8 | Runtime 退出不自动中断外部工具 | 平台须独立托管，不能支持时明确限制 |
-| D11 | 8/10 | 空闲只 stop，容器/可写层/卷不自动删除 | 释放运行资源但不自动回收用户安装环境的磁盘 |
+| D11 | 8/10 | 三种活动来源共用租约，到期按类型释放；存储独立按引用保护 | 不叠加 idle 倒计时；容器只 stop，未 ACK 终态不继续保活 |
 | D12 | 9/10 | 原始流超预算显式取消并记录不完整 | 改变原来静默尾部截断的排错流采集策略；UI 可读结果仍保留 |
 | D13 | 11 | QQ 统一授权，Goal 独占控制调用硬校验 | 有意收紧旧旁路和提示词约束 |
-| D14 | 10 | 表中 TTL、容量、并发作为初始默认 | 可调整预算，不允许靠无限队列满足可用性 |
+| D14 | 10/附录 D | TTL、容量、并发和验收负载集中配置 | 可调整数值，不改变共同规则；数据容量不能挤掉全部控制能力 |
 | D15 | 3/12 | 实际 Model Input/详细 trace 过期 | 业务结果、当前上下文、用量与必要证据仍可读 |
 | D16 | 13 | 一次迁移，旧协议不永久进入新执行内核 | Remote 逐连接手动升级，不能静默重建环境 |
 
-审阅记录由用户反馈后更新：每部分记录同意项、修改项、未决项和受影响契约。当前所有部分与 D01–D16 均待审阅。实施必须先落实所依赖的决策，不把默认建议当成用户已经批准的配置。
+审阅记录由用户反馈后更新，记录同意项、修改项、未决项和受影响契约。2026-11-03 已按用户要求采用规则组合的组织方式并修订各部分；上表具体产品/协议取舍和附录 D 数值仍待审阅，不能将同意整理文档视为已完成实现或配置验收。
+
+## 附录 D 参数与验收配置
+
+### D.1 参数的适用方式
+
+本表集中保存初始建议，便于单独审阅和调参。先由正文确定是否可接纳、可停止或可删除，再应用数量/时间上限；改变数值不增加特例状态或替换保护引用。表内默认均未作为新实现的验证结果，现有工具输入硬限额仍见第 7.7、11.8 节。
+
+| 资源或策略 | 初始建议 | 触限/到期的规则 |
+| --- | --- | --- |
+| viewer/plugin/execution 活动租约 | TTL 60 秒，20 秒续租并加小幅抖动 | 第 8 节同一租约规则；execution 本地续租至真实终态 |
+| 无本地需求的连接/session | 最后活动需求和在途请求释放后关闭，无追加 idle 倒计时 | 不取消远端工具，不自行建立新租约 |
+| 无租约 Agent/Container | 无追加 idle 倒计时 | 临界区退出后按类型释放；不删除数据 |
+| idle Thread 当前态缓存 | 5 分钟、最多 128 个、合计 32 MiB | 卸载内存，下次从持久当前态读取 |
+| 模型生成草稿 | 单流 128 Ki UTF-16 单元、总 2 Mi 单元、最多 128 流 | 淘汰可恢复缓存并返回 gap，不改变完整响应提交 |
+| WebSocket 队列 | 每客户端 1 MiB 或 1000 事件 | 同一 resync 流程后关闭慢连接；不是快照期间的第二套事件缓存 |
+| Web 重连 | 初始 1 秒、退避上限 30 秒并加 jitter | 同一会话恢复流程；认证失效和普通断网区分 |
+| 模型并发 | 每 Runtime 4，等待最多 128 | 新调用有界排队，T2 阻塞与资源门分开 |
+| 工具并发/待办 | 每 Executor 8，待接纳最多 256，单批最多 64 | 同 producer 接纳排序不影响已接纳工具并发 |
+| producer 槽 | 每 authority 最多 64 个 | 槽/旧代受引用保护，触限背压；不遗忘旧水位 |
+| Runtime 审计/详情 | 7 天、总 256 MiB | 按类别、时间/容量候选及引用判断回收 |
+| 受管 Executor 诊断 | 每环境 128 MiB、当前主机合计 512 MiB | 先回收可删诊断，再限制新工作/输出 |
+| 心跳/探测明细 | 48 小时，计入诊断总额 | 明细可回收，聚合指标有界；不成为永久 Thread 事实 |
+| 实际模型输入详情 | 24 小时、最多 100 份/64 MiB，计入总额 | expired；当前上下文与业务素材不依赖该副本 |
+| 单 execution 原始排错流 | 16 MiB，计入 Executor 诊断总额 | 记录 output_limit/水位并请求取消，等待真实结局 |
+| Outbox | 数据预算 16 MiB 或 10000 事件 | 接近上限限制新副作用，不删未导出事件 |
+| 控制预留 | 每实例另留 4 MiB/1000 个紧凑控制事件，计入主机总预算 | 只供结算、取消、ACK、释放及清理推进，不被普通接纳占用；耗尽时诚实报告不可持久化 |
+| NotificationJournal | 15 分钟、最多 10000 事件/16 MiB | 回收旧通知，旧 cursor 统一 resync，不等待浏览器 ACK |
+| 临时构建/下载文件 | 结束即释放；孤立候选 24 小时 | 复核执行/迁移/发布引用后回收 |
+| 发布资源 | 当前与前一成功版受保护；额外最多 3 版，全部成功版合计 256 MiB；退役版兼容最长 7 天 | 承诺兼容期间整版保留，预算不足阻止新发布；解除引用后整版回收 |
+| 环境管理命令等待 | 最多 30 秒 | busy，不隐式 Interrupt；操作/回滚引用按 journal 处理 |
+| 工具运行期限 | handler 显式声明；未声明时建议 10 分钟 | 超期请求取消，不把未确认退出伪装成终态 |
+| 终态未 ACK 告警 | 24 小时 | 告警且限制新接纳，不删结果；不续运行租约 |
+| 容器/可写层/工作卷 | 不自动删除 | 空闲只停止；业务删除另行授权 |
+| 上下文窗口/自动 compact 阈值 | 272000/256000 | 配置默认不等于模型能力，按当前输入身份计量 |
+| Runtime compact 近期保留 | 16000 token 预算且至少两次完整调用 | 不拆开轮次，不丢较新 inbox |
+| Provider 传输重试 | API-key 默认 0；ChatGPT 指定连接错误最多 5 次、间隔默认 2 秒；401 刷新最多一次并共享有界预算 | 固定 invocation/目标，记录物理 attempt；不对流/解析失败自动重生成 |
+
+### D.2 验收配置
+
+视觉基线建议使用 1440×900、1024×768、768×1024、390×844、320×640；字体、缩放、主题、背景、动画及测试数据固定，主 WebUI 与插件页面分别比较。布局/位置差异逐项审阅，不能用宽泛像素容差掩盖样式变化；抗锯齿等渲染差异单列说明。
+
+固定业务量的资源试验至少重复 1000 次 Thread 切换，穿插多 Runtime/插件/工具租约、断连重连、取消填槽、producer 复用、未 ACK 交接、清理中断和模拟多日时间推进。第 13.3 节案例只验证规则组合；参数可以调整，但不能删掉困难案例或把业务数据删除当作资源稳定。
