@@ -83,6 +83,92 @@ afterEach(() => {
 });
 
 describe('PluginHost lifecycle', () => {
+  it('retains durable activation writes while retry cleans and reinstalls in-memory contributions', async () => {
+    const store = new PicoStore(':memory:');
+    store.createProject('activation', '/tmp/activation');
+    const thread = store.createThread(store.listProjects()[0]!.id, 'runtime', 'activation');
+    const commands = new CommandRegistry();
+    const tools = new ToolCatalog();
+    const host = new PluginHost(
+      store,
+      tools,
+      new ExecutionPipelines(),
+      commands,
+      pluginDirectory(),
+      unavailablePluginServices,
+    );
+    let failFirstActivation = true;
+    let createdCount = 0;
+    const plugin: PicoPlugin = {
+      id: 'pico.activation-residue-test',
+      name: 'Activation residue test',
+      version: '1.0.0',
+      activate(context) {
+        context.commands.register({ name: 'activation-residue', description: 'test', execute: () => ({ text: 'ok' }) });
+        context.tools.register(
+          { name: 'activation_residue', description: 'test', parameters: { type: 'object', properties: {} } },
+          async () => 'ok',
+        );
+        context.ui.contribute({ slot: 'sidebar.panel', id: 'activation-residue', label: 'Activation residue' });
+        context.http.register('GET', '/activation-residue', () => ({ ok: true }));
+        context.threads.onCreated(() => {
+          createdCount += 1;
+        });
+        context.threads.patchState(() => 'paused');
+        context.state.subscribe(() => undefined);
+
+        if (!context.state.get<boolean>('activation-recorded', false)) {
+          context.state.transaction(() => {
+            context.state.set('activation-recorded', true);
+            context.state.set('business-state', { completed: true });
+            context.secrets?.set('activation-secret', 'secret-value');
+            context.cache.set('activation-cache', { hint: 'cached-value' });
+            context.canonical.append(thread.id, { kind: 'activation-record', value: 'committed' });
+          });
+        }
+        if (failFirstActivation) {
+          failFirstActivation = false;
+          throw new Error('activation failed after durable writes');
+        }
+      },
+    };
+
+    try {
+      await host.load([plugin]);
+      expect(host.list()).not.toContainEqual(expect.objectContaining({ id: plugin.id }));
+      expect(host.uiContributions().some((item) => item.pluginId === plugin.id)).toBe(false);
+      expect(host.httpRoutes().some((item) => item.pluginId === plugin.id)).toBe(false);
+      expect(commands.list().some((item) => item.pluginId === plugin.id)).toBe(false);
+      expect(tools.listBySource('runtime')).toEqual([]);
+      expect(host.patchThreadState(thread).state).toBe(thread.state);
+      host.initializeThread(thread);
+      expect(createdCount).toBe(0);
+
+      expect(store.getPluginState(plugin.id, 'activation-recorded', false)).toBe(true);
+      expect(store.getPluginState(plugin.id, 'business-state', null)).toEqual({ completed: true });
+      expect(store.getPrivateSecret(plugin.id, 'activation-secret', null)).toBe('secret-value');
+      expect(store.getPluginCache(plugin.id, 'activation-cache', null)).toEqual({ hint: 'cached-value' });
+      const recordsAfterFailure = store.listRecords(thread.id).filter((record) => record.kind === 'plugin');
+      expect(recordsAfterFailure).toHaveLength(1);
+
+      await host.setEnabled(plugin.id, false);
+      await host.setEnabled(plugin.id, true);
+      expect(host.list()).toContainEqual(expect.objectContaining({ id: plugin.id }));
+      expect(store.listRecords(thread.id).filter((record) => record.kind === 'plugin')).toEqual(recordsAfterFailure);
+      expect(store.getPluginState(plugin.id, 'business-state', null)).toEqual({ completed: true });
+      expect(commands.list()).toContainEqual(expect.objectContaining({ name: 'activation-residue', pluginId: plugin.id }));
+      expect(tools.get('activation_residue')?.owner).toBe(plugin.id);
+      expect(host.uiContributions().some((item) => item.pluginId === plugin.id)).toBe(true);
+      expect(host.httpRoutes().some((item) => item.pluginId === plugin.id)).toBe(true);
+      host.initializeThread(thread);
+      expect(createdCount).toBe(1);
+      expect(host.patchThreadState(thread).state).toBe('paused');
+    } finally {
+      await host.shutdown();
+      store.close();
+    }
+  });
+
   it('registers, copies, serves, and removes plugin themes with their owner', async () => {
     const store = new PicoStore(':memory:');
     const directory = mkdtempSync(join(tmpdir(), 'pico-theme-plugin-'));

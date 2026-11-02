@@ -83,6 +83,10 @@ export interface PicoPlugin {
   /** Runtime tools registered by this plugin are enabled in new Thread defaults only when opted in. */
   defaultToolsEnabled?: boolean;
   pipelinePriority?: Partial<Record<PipelineStage, number>>;
+  /**
+   * Durable State, Secret, Cache, and Canonical writes already committed when activation fails are retained.
+   * Make multi-step business writes idempotent and group related writes with state.transaction.
+   */
   activate?(context: PluginContext): Promise<void> | void;
   activateExecutor?(context: ExecutorPluginContext): Promise<void> | void;
   deactivate?(): Promise<void> | void;
