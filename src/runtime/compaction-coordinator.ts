@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { projectionSummaryCalls } from './context-summary-calls.js';
 import type { CanonicalRecord, ContextManagementSettings, Thread, ThreadModelSelection } from '../core/types.js';
 import type { PicoStore } from '../core/store.js';
 import { canonicalBlockToPromptTurns, canonicalConversationRecords, completedCanonicalModelInvocationBlocks, runtimeCompactionTurn, runtimeConversationProjection } from '../contracts/canonical-projection.js';
@@ -81,7 +82,8 @@ export class RuntimeCompactionCoordinator {
     const selection = this.ports.projection.getSelection(thread.id);
     const segmentLedger = buildProviderObservedSegmentLedger(
       records, thread, selection,
-      this.ports.store.listPluginModelCalls({ pluginId: 'pico.rolling-context', threadId: thread.id }),
+      projectionSummaryCalls(records, finalProjection.provenance ?? [],
+        this.ports.store.listPluginModelCalls({ threadId: thread.id })),
     );
     const recent: CanonicalRecord[][] = [];
     let recentTokenCount = 0;

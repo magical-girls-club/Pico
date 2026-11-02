@@ -12,6 +12,7 @@ import {
 } from '../contracts/canonical-projection.js';
 import { sanitizeMultimodalResultValue } from '../contracts/multimodal.js';
 import type { ProjectionInput, ProjectionProvenance } from '../contracts/plugin-pipeline.js';
+import { declareProjectionTransitionEvidence } from '../runtime/context-projection-evidence.js';
 import type { PicoPlugin, PluginContext, PluginHttpRequest } from './host.js';
 
 export type RollingTier = 'hot' | 'warm' | 'cold';
@@ -294,11 +295,15 @@ function saveSegments(
   threadId: string,
   segments: RollingSegment[],
   audit?: Record<string, unknown>,
+  projection?: ProjectionInput,
 ): void {
   context.state.transaction(() => {
     const state = readState(context);
     context.state.set(STATE_KEY, { byThread: { ...state.byThread, [threadId]: segments } });
-    if (audit) context.canonical.append(threadId, { type: 'rolling-context.transition', ...audit });
+    if (audit) {
+      const record = context.canonical.append(threadId, { type: 'rolling-context.transition', ...audit });
+      if (projection) declareProjectionTransitionEvidence(projection, [record], 'rolling-context.transition');
+    }
   });
 }
 function saveSegmentBatch(
@@ -832,7 +837,7 @@ export const rollingContextPlugin: PicoPlugin = {
           endSeq: segment.endSeq,
           sourceHash: hash,
           reason: 'Sealed complete assistant model round; user message capsules remain independent.',
-        });
+        }, projection);
         const source = modelRoundContent(block);
         let processed = await summarizeAndEvaluate(context, thread, segment, source);
         if (processed.tier !== segment.tier)
@@ -848,6 +853,7 @@ export const rollingContextPlugin: PicoPlugin = {
               reason: processed.transitions.at(-1)?.reason ?? 'Automatic tier review',
               summaryVersion: processed.summaryVersion,
             },
+            projection,
           );
         next = next.map((item) => (item.id === segment.id ? processed : item));
         saveSegments(context, thread.id, next);

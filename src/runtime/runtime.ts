@@ -1,4 +1,6 @@
 import { ModelCatalog } from '../model-catalog/catalog.js';
+import { matchesProjectionTransitionEvidence, projectionProvenanceIdentity } from './context-projection-evidence.js';
+import { projectionSummaryCalls } from './context-summary-calls.js';
 import { ResponsesModelAdapter } from './responses-model.js';
 import type { CatalogSelection } from '../contracts/model-catalog.js';
 import { ServiceError } from '../contracts/service-error.js';
@@ -211,25 +213,13 @@ function latestMainRequestBudget(
         )
       : null;
     const currentProvenance = projected.provenance ?? [];
-    const provenanceIdentity = (item: ProjectionProvenance): string => stableJson({
-      id: item.id,
-      sourcePluginId: item.sourcePluginId,
-      label: item.label,
-      kind: item.kind,
-      disposition: item.disposition,
-      canonicalStartSeq: item.canonicalStartSeq,
-      canonicalEndSeq: item.canonicalEndSeq,
-      summaryVersion: item.summaryVersion,
-      summaryResponseVisibleTokens: item.summaryResponseVisibleTokens,
-      summaryCallId: item.summaryCallId,
-    });
-    const currentById = new Map(currentProvenance.map((item) => [item.id, provenanceIdentity(item)]));
+    const currentById = new Map(currentProvenance.map((item) => [item.id, projectionProvenanceIdentity(item)]));
     if (
       !priorPrompt ||
       priorPrompt.system !== projected.systemPrompt ||
       stableJson(priorPrompt.tools) !== stableJson(projected.tools) ||
       priorProvenance === null ||
-      priorProvenance.some((item) => currentById.get(item.id) !== provenanceIdentity(item)) ||
+      priorProvenance.some((item) => currentById.get(item.id) !== projectionProvenanceIdentity(item)) ||
       currentProvenance.some(
         (item) =>
           !priorProvenance.some((prior) => prior.id === item.id) &&
@@ -1400,12 +1390,15 @@ export class PicoRuntime {
         // model-step projection through while keeping older/paged requests local.
         const isCurrent = (): boolean => {
           if (input.through >= this.store.latestCanonicalSeq(input.thread.id)) return true;
-          const later = this.store.listRecords(input.thread.id).filter((record) => record.seq > input.through);
-          const onlyRollingTransitions = later.length > 0 && later.every((record) => {
-            const payload = record.kind === 'plugin' ? objectValue(record.payload) : null;
-            return payload?.pluginId === 'pico.rolling-context' && payload.type === 'rolling-context.transition';
-          });
-          return Boolean(input.modelStep && (input as ContextStateProjection)[freshProjectionKey] && onlyRollingTransitions);
+          return Boolean(
+            input.modelStep &&
+            (input as ContextStateProjection)[freshProjectionKey] &&
+            matchesProjectionTransitionEvidence(
+              input.through,
+              this.store.listRecords(input.thread.id),
+              input.transitionEvidence,
+            ),
+          );
         };
         if (!isCurrent()) return next(input);
         const ordinary = ordinaryProjectionParts(input);
@@ -3050,9 +3043,11 @@ export class PicoRuntime {
               this.store.listRecords(projected.thread.id).filter((record) => record.seq <= projected.through),
             projected,
             selection,
-            projected.provenance?.some((item) => item.kind === 'rolling_segment' && item.disposition === 'summary')
-              ? this.store.listPluginModelCalls({ pluginId: 'pico.rolling-context', threadId: projected.thread.id })
-              : [],
+            projectionSummaryCalls(
+              projected.records,
+              projected.provenance ?? [],
+              this.store.listPluginModelCalls({ threadId: projected.thread.id }),
+            ),
           )?.inputTokens ?? null),
     );
   }
@@ -3308,6 +3303,7 @@ export class PicoRuntime {
       };
     });
     const baseProjection: ProjectionInput = {
+      transitionEvidence: [],
       thread,
       records: modelProjectionRecords,
       through,

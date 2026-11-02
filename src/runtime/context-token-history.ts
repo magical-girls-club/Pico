@@ -6,6 +6,12 @@ import type { PluginModelCallRecord } from '../contracts/store.js';
 import { canonicalBlockToPromptTurns, completedCanonicalModelInvocationBlocks } from '../contracts/canonical-projection.js';
 import type { AssistantPayload, CanonicalRecord, Thread, ThreadModelSelection } from '../core/types.js';
 import {
+  canonicalSummarySourceHash,
+  resolveGenericSummaryEvidence,
+  resolveLegacyRollingSummaryEvidence,
+  type ResolvedSummaryEvidence,
+} from './context-summary-evidence.js';
+import {
   countObservedAppendDelta,
   replaceSegmentTokenLedger,
   type ExactSegmentRange,
@@ -42,13 +48,7 @@ interface BoundSnapshot {
   summaries: SummaryEvidence[];
 }
 
-interface SummaryEvidence {
-  callId: string;
-  range: ExactSegmentRange;
-  version: string;
-  count: number;
-  body: unknown[];
-}
+type SummaryEvidence = ResolvedSummaryEvidence;
 
 function object(value: unknown): RecordObject | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as RecordObject) : null;
@@ -80,13 +80,6 @@ function hash(value: unknown): string {
 
 function rollingSourceHash(records: readonly CanonicalRecord[]): string {
   return createHash('sha256').update(JSON.stringify(records, null, 2)).digest('hex');
-}
-
-function rollingId(threadId: string, records: readonly CanonicalRecord[], source: string): string {
-  return `rc-${createHash('sha256')
-    .update(`${threadId}:${records[0]?.seq}:${records.at(-1)?.seq}:${source}`)
-    .digest('hex')
-    .slice(0, 20)}`;
 }
 
 function usageInput(assistant: AssistantPayload): number | null {
@@ -386,62 +379,19 @@ function summaryTurns(
   const summaries = new Map<string, SummaryEvidence>();
   for (const item of provenance) {
     if (item.disposition !== 'summary') continue;
-    if (item.kind !== 'rolling_segment') return null;
     const start = item.canonicalStartSeq;
     const end = item.canonicalEndSeq;
-    const version = item.summaryVersion;
-    const visible = item.summaryResponseVisibleTokens;
-    const first = item.turnStartIndex;
-    const last = item.turnEndIndex;
-    const body =
-      Number.isSafeInteger(first) && Number.isSafeInteger(last) && first! >= 0 && last! > first! && last! <= prompt.turns.length
-        ? prompt.turns.slice(first!, last!)
-        : null;
-    if (
-      !count(start) || !count(end) || start < 1 || end < start || !version || !count(visible) ||
-      !body || body.length !== 1 || body[0]?.kind !== 'message' ||
-      body[0].role !== 'assistant' || !body[0].content.trim() || !item.summaryCallId
-    ) return null;
+    if (!count(start) || !count(end) || start < 1 || end < start || !item.summaryCallId) return null;
     const source = sourceRecords(records, start, end);
-    if (!source || source.some((record) => record.kind !== 'assistant' && record.kind !== 'tool_result' && record.kind !== 'message')) return null;
-    const sourceDigest = rollingSourceHash(source);
-    const segmentId = rollingId(threadId, source, sourceDigest);
-    const expectedId = `rolling:${segmentId}`;
-    const validSegmentId = item.id === expectedId || item.id === `rolling:raw:${start}`;
-    if (!validSegmentId || version !== `direct-summary-v2:${sourceDigest.slice(0, 12)}`) return null;
+    if (!source) return null;
+    const sourceDigest = canonicalSummarySourceHash(source);
     const call = summaryCalls.find((candidate) => candidate.id === item.summaryCallId);
-    const response = object(call?.response);
-    const callPrompt = object(call?.prompt);
-    const callSelection = object(callPrompt?.tokenAccountingSelection);
-    const responseUsage = object(response?.usage);
-    const callUsage = object(call?.usage);
-    const output = responseUsage?.outputTokens;
-    const reasoning = responseUsage?.reasoningTokens;
-    const directKey = `summary:direct-summary-v2:${segmentId}:${sourceDigest}`;
-    const retryPrefix = `summary:direct-summary-v2:${segmentId}-retry-`;
-    const retrySuffix = `:${sourceDigest}`;
-    const idempotencyKey = call?.idempotencyKey ?? '';
-    const retryNonce = idempotencyKey.startsWith(retryPrefix) && idempotencyKey.endsWith(retrySuffix)
-      ? idempotencyKey.slice(retryPrefix.length, -retrySuffix.length)
-      : '';
-    const validIdempotencyKey = idempotencyKey === directKey || /^[0-9a-f]{8}$/.test(retryNonce);
-    if (
-      !call || call.pluginId !== 'pico.rolling-context' || call.threadId !== threadId || call.status !== 'completed' ||
-      call.purpose !== 'rolling-summary' ||
-      !callSelection || !isDeepStrictEqual(callSelection, selection) ||
-      call.provider !== selection.provider || call.model !== selection.model ||
-      !validIdempotencyKey ||
-      response?.content !== body[0].content || !count(output) || !count(reasoning) || reasoning > output ||
-      output - reasoning !== visible || callUsage?.outputTokens !== output || callUsage?.reasoningTokens !== reasoning
-    ) return null;
+    const evidence = item.summarySourceHash
+      ? resolveGenericSummaryEvidence({ item, prompt, threadId, selection, sourceHash: sourceDigest, call })
+      : resolveLegacyRollingSummaryEvidence({ item, prompt, threadId, selection, source, call });
+    if (!evidence) return null;
     if (summaries.has(item.id)) return null;
-    summaries.set(item.id, {
-      callId: item.summaryCallId,
-      range: { id: item.id, sourceHash: sourceDigest, startSeq: start, endSeq: end },
-      version,
-      count: visible,
-      body,
-    });
+    summaries.set(item.id, evidence);
   }
   return summaries;
 }
