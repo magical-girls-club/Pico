@@ -1110,29 +1110,29 @@ SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCur
 
 | 职责 | 源码和关键符号 | 旧行为证据 |
 | --- | --- | --- |
-| 领域和公开传输 | [types](../src/core/types.ts)、[runtime contracts](../src/contracts/runtime.ts)、[events](../src/contracts/runtime-events.ts)、[validation](../src/contracts/runtime-validation.ts) | Thread/Execution 枚举、snapshot、草稿和边界 decoder |
-| 存储 | [Store](../src/core/store.ts)：transaction、appendCanonical、commitModelStep、setPluginState、rebuildWorkflowViews | append-only、事务、诊断 best effort 和全状态 workflow 副本 |
-| 主循环 | [Runtime](../src/runtime/runtime.ts)：startLoop、performStep、runModelStep、runToolBatch、interrupt | 单循环、并发批次、暂停和恢复 |
-| 上下文 | [ContextState](../src/runtime/context-state.ts)、[Canonical projection](../src/contracts/canonical-projection.ts)、[compaction](../src/runtime/compaction-coordinator.ts) | 当前缓存仍从历史构造，分支、结构压缩和 CAS |
-| 计量和来源 | [token accounting](../src/runtime/context-token-accounting.ts)、[token history](../src/runtime/context-token-history.ts)、[summary evidence](../src/runtime/context-summary-evidence.ts) | 观测用量身份、严格增量和通用来源证据 |
-| 模型 | [catalog](../src/model-catalog/catalog.ts)、[transport](../src/runtime/model-transport.ts)、[Chat](../src/runtime/model.ts)、[Responses](../src/runtime/responses-model.ts) | 实例选择、冻结、协议解析和物理尝试 |
-| 工具和分发 | [catalog](../src/tools/catalog.ts)、[tool surface](../src/runtime/tool-surface.ts)、[tool contexts](../src/executor/tool-context.ts) | source/target 分离、碰撞和 Executor 无 Thread |
-| Agent 协议 | [server](../src/executor/remote-server.ts)、[client](../src/executor/remote-executor.ts)、[ledger](../src/executor/remote-ledger.ts) | 持久接纳、GET 恢复 pending、未知提交与保守恢复 |
-| 生命周期 | [activity](../src/runtime/executor-activity.ts)、[Host](../src/executor/host-executor.ts)、[Container](../src/executor/container-executor.ts)、[supervisor](../src/executor/container-supervisor.mjs) | 多租约、idle stop、更新和托管差异 |
-| 环境迁移 | [workspace coordinator](../src/runtime/workspace-coordinator.ts)、[legacy update](../src/executor/legacy-container-update.ts) | 锁、采用容器、暂存复制、journal 和回滚 |
-| 工具实现 | [tools](../src/executor/tools.ts)、[limits](../src/executor/tool-limits.ts)、[download](../src/executor/workspace-file.ts) | 文件/图片/搜索/patch/shell 限额及真实路径保护 |
-| 插件平台 | [Host](../src/plugins/host.ts)、[services](../src/plugins/services.ts)、[pipeline](../src/core/pipeline.ts)、[plugin guide](../plugins/README.md) | owner、激活残留、能力、五阶段和动态入口 |
-| 全部插件 | [plugin sources](../src/plugins)、[plugin packages](../plugins) | 第 11 部分按功能逐项对应 |
-| Vision 全链路 | [projection](../src/plugins/vision.ts)、[multimodal contract](../src/contracts/multimodal.ts)、[vision tests](../src/plugins/vision/test/vision.test.ts)、[structured compaction tests](../test/structured-compaction.test.ts)、[Tool Card](../src/web/tool-card.tsx) | Executor 读图、投影附图、Provider 编码和公开元数据展示分开，第 11.8 节记录当前边界 |
-| 插件可见统计 | [Usage registration](../src/plugins/usage.ts)、[Usage UI](../plugins/pico.usage/webui/usage.js) | 报告/筛选/费率及 composer 统计贡献，不能因不在 src/web 就遗漏 |
-| 入口和构建 | [Runtime launcher](../scripts/start-runtime.sh)、[Executor launcher](../scripts/start-executor.sh)、[Agent main](../src/executor/agent.ts)、[plugin build](../scripts/build-plugins.mjs)、[bundle](../src/executor/bundle.ts)、[package](../package.json) | 配置、supervised/idle、构建与启动相分离 |
-| 发布组件 | [deploy](../scripts/deploy-production.mjs)、[manifest](../scripts/deploy/manifest.mjs)、[rules](../scripts/deploy/rules.mjs)、[web publication](../scripts/deploy/publish-web.mjs) | 显式范围、内容基线、隔离快照、版本入口与回退 |
-| Server/auth | [server](../src/server.ts)、[auth](../src/server-auth.ts)、[errors](../src/server-errors.ts) | HTTP、Cookie、WebSocket、插件同源和安全错误 |
-| 前端会话 | [App](../src/web/App.tsx)、[session coordinator](../src/web/thread-session-coordinator.ts)、[session hook](../src/web/use-thread-session.ts)、[lists hook](../src/web/use-thread-lists.ts) | 快照事件竞态、列表原子更新和迟到请求 |
-| 前端草稿 | [draft buffer](../src/runtime/model-draft-buffer.ts)、[draft store](../src/web/assistant-drafts-store.ts)、[handoff](../src/web/assistant-draft-handoff.ts)、[history pages](../src/web/history-pages.ts) | offset、gap、Canonical 交接与分页 |
-| 前端视图 | [model selection](../src/web/model-selection.tsx)、[tool card](../src/web/tool-card.tsx)、[plugin view](../src/web/plugin-web-view.tsx)、[UI protocol](../src/plugins/ui-protocol.ts) | 模型参数、工具卡和受限宿主组件树 |
-| 样式和外观 | [styles](../src/web/styles.css)、[style inventory](../docs/ui-style-inventory.md)、[style order](../docs/ui-styles.md)、[themes](../docs/ui-themes.md) | 原视觉、级联、语义控件差异和本地背景 |
-| 构建部署 | [package scripts](../package.json)、[deploy](../scripts/deploy-production.mjs)、[deploy helpers](../scripts/deploy)、[production flow](../docs/production-deployment.md) | 显式范围、版本资源、凭据交接、systemd 和回滚 |
+| 领域和公开传输 | [types](../reference/src/core/types.ts)、[runtime contracts](../reference/src/contracts/runtime.ts)、[events](../reference/src/contracts/runtime-events.ts)、[validation](../reference/src/contracts/runtime-validation.ts) | Thread/Execution 枚举、snapshot、草稿和边界 decoder |
+| 存储 | [Store](../reference/src/core/store.ts)：transaction、appendCanonical、commitModelStep、setPluginState、rebuildWorkflowViews | append-only、事务、诊断 best effort 和全状态 workflow 副本 |
+| 主循环 | [Runtime](../reference/src/runtime/runtime.ts)：startLoop、performStep、runModelStep、runToolBatch、interrupt | 单循环、并发批次、暂停和恢复 |
+| 上下文 | [ContextState](../reference/src/runtime/context-state.ts)、[Canonical projection](../reference/src/contracts/canonical-projection.ts)、[compaction](../reference/src/runtime/compaction-coordinator.ts) | 当前缓存仍从历史构造，分支、结构压缩和 CAS |
+| 计量和来源 | [token accounting](../reference/src/runtime/context-token-accounting.ts)、[token history](../reference/src/runtime/context-token-history.ts)、[summary evidence](../reference/src/runtime/context-summary-evidence.ts) | 观测用量身份、严格增量和通用来源证据 |
+| 模型 | [catalog](../reference/src/model-catalog/catalog.ts)、[transport](../reference/src/runtime/model-transport.ts)、[Chat](../reference/src/runtime/model.ts)、[Responses](../reference/src/runtime/responses-model.ts) | 实例选择、冻结、协议解析和物理尝试 |
+| 工具和分发 | [catalog](../reference/src/tools/catalog.ts)、[tool surface](../reference/src/runtime/tool-surface.ts)、[tool contexts](../reference/src/executor/tool-context.ts) | source/target 分离、碰撞和 Executor 无 Thread |
+| Agent 协议 | [server](../reference/src/executor/remote-server.ts)、[client](../reference/src/executor/remote-executor.ts)、[ledger](../reference/src/executor/remote-ledger.ts) | 持久接纳、GET 恢复 pending、未知提交与保守恢复 |
+| 生命周期 | [activity](../reference/src/runtime/executor-activity.ts)、[Host](../reference/src/executor/host-executor.ts)、[Container](../reference/src/executor/container-executor.ts)、[supervisor](../reference/src/executor/container-supervisor.mjs) | 多租约、idle stop、更新和托管差异 |
+| 环境迁移 | [workspace coordinator](../reference/src/runtime/workspace-coordinator.ts)、[legacy update](../reference/src/executor/legacy-container-update.ts) | 锁、采用容器、暂存复制、journal 和回滚 |
+| 工具实现 | [tools](../reference/src/executor/tools.ts)、[limits](../reference/src/executor/tool-limits.ts)、[download](../reference/src/executor/workspace-file.ts) | 文件/图片/搜索/patch/shell 限额及真实路径保护 |
+| 插件平台 | [Host](../reference/src/plugins/host.ts)、[services](../reference/src/plugins/services.ts)、[pipeline](../reference/src/core/pipeline.ts)、[plugin guide](../reference/plugins/README.md) | owner、激活残留、能力、五阶段和动态入口 |
+| 全部插件 | [plugin sources](../reference/src/plugins)、[plugin packages](../reference/plugins) | 第 11 部分按功能逐项对应 |
+| Vision 全链路 | [projection](../reference/src/plugins/vision.ts)、[multimodal contract](../reference/src/contracts/multimodal.ts)、[vision tests](../reference/src/plugins/vision/test/vision.test.ts)、[structured compaction tests](../reference/test/structured-compaction.test.ts)、[Tool Card](../reference/src/web/tool-card.tsx) | Executor 读图、投影附图、Provider 编码和公开元数据展示分开，第 11.8 节记录当前边界 |
+| 插件可见统计 | [Usage registration](../reference/src/plugins/usage.ts)、[Usage UI](../reference/plugins/pico.usage/webui/usage.js) | 报告/筛选/费率及 composer 统计贡献，不能因不在 src/web 就遗漏 |
+| 入口和构建 | [Runtime launcher](../reference/scripts/start-runtime.sh)、[Executor launcher](../reference/scripts/start-executor.sh)、[Agent main](../reference/src/executor/agent.ts)、[plugin build](../reference/scripts/build-plugins.mjs)、[bundle](../reference/src/executor/bundle.ts)、[package](../reference/package.json) | 配置、supervised/idle、构建与启动相分离 |
+| 发布组件 | [deploy](../reference/scripts/deploy-production.mjs)、[manifest](../reference/scripts/deploy/manifest.mjs)、[rules](../reference/scripts/deploy/rules.mjs)、[web publication](../reference/scripts/deploy/publish-web.mjs) | 显式范围、内容基线、隔离快照、版本入口与回退 |
+| Server/auth | [server](../reference/src/server.ts)、[auth](../reference/src/server-auth.ts)、[errors](../reference/src/server-errors.ts) | HTTP、Cookie、WebSocket、插件同源和安全错误 |
+| 前端会话 | [App](../reference/src/web/App.tsx)、[session coordinator](../reference/src/web/thread-session-coordinator.ts)、[session hook](../reference/src/web/use-thread-session.ts)、[lists hook](../reference/src/web/use-thread-lists.ts) | 快照事件竞态、列表原子更新和迟到请求 |
+| 前端草稿 | [draft buffer](../reference/src/runtime/model-draft-buffer.ts)、[draft store](../reference/src/web/assistant-drafts-store.ts)、[handoff](../reference/src/web/assistant-draft-handoff.ts)、[history pages](../reference/src/web/history-pages.ts) | offset、gap、Canonical 交接与分页 |
+| 前端视图 | [model selection](../reference/src/web/model-selection.tsx)、[tool card](../reference/src/web/tool-card.tsx)、[plugin view](../reference/src/web/plugin-web-view.tsx)、[UI protocol](../reference/src/plugins/ui-protocol.ts) | 模型参数、工具卡和受限宿主组件树 |
+| 样式和外观 | [styles](../reference/src/web/styles.css)、[style inventory](../reference/docs/ui-style-inventory.md)、[style order](../reference/docs/ui-styles.md)、[themes](../reference/docs/ui-themes.md) | 原视觉、级联、语义控件差异和本地背景 |
+| 构建部署 | [package scripts](../reference/package.json)、[deploy](../reference/scripts/deploy-production.mjs)、[deploy helpers](../reference/scripts/deploy)、[production flow](../reference/docs/production-deployment.md) | 显式范围、版本资源、凭据交接、systemd 和回滚 |
 
 ### A.3 历史修改与必须防止的回归
 
@@ -1181,9 +1181,9 @@ SessionController 只拥有当前 Thread 的快照、snapshotRevision、eventCur
 
 ### A.4 旧设计与新契约的关系
 
-[核心意图 v5](Agent_Harness_核心架构与设计意图记录_v5.md)和[实现锚点](IMPLEMENTATION_GUARDRAILS_设计哲学与实现锚点.md)提供 Thread、消息、并发和边界的理由。[执行与事实设计](REFACTOR_执行与事实边界_v1.md)明确旧事实/诊断区别；本次增强可靠审计，但不把可清理日志升级为唯一恢复来源。[状态队列设计](CONTEXT_PIPELINE_状态队列与结构化压缩设计_v1.md)最后一节承认进程内投影、Rolling 写入未统一事务；第 5 部分补完这类目标。
+[核心意图 v5](../reference/design-docs/Agent_Harness_核心架构与设计意图记录_v5.md)和[实现锚点](../reference/design-docs/IMPLEMENTATION_GUARDRAILS_设计哲学与实现锚点.md)提供 Thread、消息、并发和边界的理由。[执行与事实设计](../reference/design-docs/REFACTOR_执行与事实边界_v1.md)明确旧事实/诊断区别；本次增强可靠审计，但不把可清理日志升级为唯一恢复来源。[状态队列设计](../reference/design-docs/CONTEXT_PIPELINE_状态队列与结构化压缩设计_v1.md)最后一节承认进程内投影、Rolling 写入未统一事务；第 5 部分补完这类目标。
 
-[模型目录设计](REFACTOR_模型配置与统一请求路径_v1.md)的显式选择和统一执行保留。[Rolling 设计](ROLLING_CONTEXT_轮次胶囊与自动压缩设计_v1.md)与[Workflow 早期设计](WORKFLOW_PLUGINS_功能与实现设计_v1.md)中的自动分层、旧 Goal/Todo 阶段描述不直接照搬。[行为保持重构](REFACTOR_模块边界与行为保持_v1.md)的视觉及竞态保护保留，但其“不改数据库和协议”是旧轮次范围，不限制本次已明确要求的重写和迁移。
+[模型目录设计](../reference/design-docs/REFACTOR_模型配置与统一请求路径_v1.md)的显式选择和统一执行保留。[Rolling 设计](../reference/design-docs/ROLLING_CONTEXT_轮次胶囊与自动压缩设计_v1.md)与[Workflow 早期设计](../reference/design-docs/WORKFLOW_PLUGINS_功能与实现设计_v1.md)中的自动分层、旧 Goal/Todo 阶段描述不直接照搬。[行为保持重构](../reference/design-docs/REFACTOR_模块边界与行为保持_v1.md)的视觉及竞态保护保留，但其“不改数据库和协议”是旧轮次范围，不限制本次已明确要求的重写和迁移。
 
 ## 附录 B 外部输入覆盖目录
 

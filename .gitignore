@@ -13,3 +13,7 @@ plugins/**/runtime.mjs.map
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+
+# Generated plugin bundles inside the archived implementation.
+reference/plugins/**/runtime.mjs
+reference/plugins/**/runtime.mjs.map
