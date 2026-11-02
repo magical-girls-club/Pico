@@ -2,6 +2,7 @@ import { ServiceError } from '../contracts/service-error.js';
 import { migrateLegacyPermissions } from './migrations/legacy-permissions.js';
 import { migrateLegacyChatGptPreferences } from './migrations/legacy-chatgpt-preferences.js';
 import { assertPluginStateWriteAllowed, migrateLegacyPluginStorage } from './migrations/legacy-plugin-storage.js';
+import { migrateToolExecutionRoutes } from './migrations/tool-execution-routes.js';
 import { chmodSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -305,48 +306,7 @@ export class PicoStore {
     migrateLegacyPermissions(this.db);
     migrateLegacyChatGptPreferences(this.db);
     this.importLegacyWorkflowViews();
-    this.migrateToolExecutionRoutes();
-  }
-
-  private migrateToolExecutionRoutes(): void {
-    this.transaction(() => {
-      if (this.db.prepare("SELECT 1 FROM store_migrations WHERE name = 'tool-execution-routes-v1'").get()) return;
-      const rows = this.db
-        .prepare(
-          `SELECT x.id, x.thread_id, l.detail_json, l.created_at
-        FROM executions x JOIN execution_log l ON l.execution_id = x.id AND l.kind = 'tool-source'
-        WHERE x.kind = 'tool' ORDER BY l.created_at DESC, l.id DESC`,
-        )
-        .all() as SqlRow[];
-      const seen = new Set<string>();
-      for (const row of rows) {
-        const id = String(row.id);
-        if (seen.has(id)) continue;
-        seen.add(id);
-        const detail = json<Record<string, unknown>>(row.detail_json, {});
-        if (detail.source !== 'runtime' && detail.source !== 'executor' && detail.source !== 'mcp') continue;
-        const target = detail.mcpTarget as McpToolTarget | undefined;
-        if (
-          detail.source === 'mcp' &&
-          (!target ||
-            typeof target.serverId !== 'string' ||
-            !target.serverId.trim() ||
-            typeof target.toolKey !== 'string' ||
-            !target.toolKey.trim())
-        )
-          continue;
-        if (detail.source !== 'mcp' && target) continue;
-        const normalizedTarget = target ? { serverId: target.serverId, toolKey: target.toolKey } : undefined;
-        this.saveToolExecutionRouting(
-          id,
-          String(row.thread_id),
-          detail.source,
-          normalizedTarget,
-          String(row.created_at),
-        );
-      }
-      this.db.prepare("INSERT INTO store_migrations (name) VALUES ('tool-execution-routes-v1')").run();
-    });
+    migrateToolExecutionRoutes(this.db, (work) => this.transaction(work), (...args) => this.saveToolExecutionRouting(...args));
   }
 
   getToolExecutionRouting(
