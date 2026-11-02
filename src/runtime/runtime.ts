@@ -1,4 +1,5 @@
 import { ModelCatalog } from '../model-catalog/catalog.js';
+import type { CoreRuntimeEvent } from '../contracts/runtime-events.js';
 import { matchesProjectionTransitionEvidence, projectionProvenanceIdentity } from './context-projection-evidence.js';
 import { projectionSummaryCalls } from './context-summary-calls.js';
 import { ResponsesModelAdapter } from './responses-model.js';
@@ -1557,11 +1558,11 @@ export class PicoRuntime {
     return this.store.getModelExecutionHandoffStates(threadId, executionIds);
   }
 
-  private publish(event: RuntimeEvent): void {
+  private publish(event: CoreRuntimeEvent): void {
     for (const listener of this.listeners) listener(event);
   }
 
-  private publishRecord<T>(record: CanonicalRecord<T>): void {
+  private publishRecord(record: CanonicalRecord): void {
     if (record.threadId === null) return;
     this.publish({ type: 'record', record: redactReasoningReplay(record) });
   }
@@ -4148,7 +4149,21 @@ export class PicoRuntime {
         },
         onEvent: (event) => {
           if (controller.signal.aborted) return;
-          this.publish({ ...event, type: `model.${event.type}`, threadId: thread.id, executionId: modelExecutionId });
+          if (event.type === 'reasoning_summary.delta') {
+            this.publish({
+              ...event,
+              type: 'model.reasoning_summary.delta',
+              threadId: thread.id,
+              executionId: modelExecutionId,
+            });
+          } else {
+            this.publish({
+              ...event,
+              type: 'model.tool_call.preview',
+              threadId: thread.id,
+              executionId: modelExecutionId,
+            });
+          }
         },
         recordModelInput,
         ...(projected.provenance ? { projectionProvenance: projected.provenance } : {}),

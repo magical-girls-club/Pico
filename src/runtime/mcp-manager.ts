@@ -1,4 +1,5 @@
 import { ServiceError } from '../contracts/service-error.js';
+import type { CoreRuntimeEvent } from '../contracts/runtime-events.js';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { accessSync, constants as fsConstants, realpathSync, statSync } from 'node:fs';
@@ -118,7 +119,7 @@ interface McpRuntimeState {
   activeCalls: Set<Promise<unknown>>;
 }
 
-type McpRuntimeEvent = { type: string; [key: string]: unknown };
+type McpRuntimeEvent = Extract<CoreRuntimeEvent, { type: 'mcp.server.updated' | 'mcp.server.deleted' | 'mcp.tools.updated' }>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
