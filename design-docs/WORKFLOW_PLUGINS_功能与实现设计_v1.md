@@ -105,11 +105,11 @@ Goal 是同一 Thread 的持续工作目标，由用户明确提供，包括结�
 
 **生命周期与推进**
 
-- 状态建议为 active、paused、needs_input、completed、cleared。每次状态变化追加 Goal 插件审计记录。
+- 状态建议为 active、paused、completed、cleared。旧数据中的 needs_input 状态继续兼容；新的模型 checkpoint 使用 block 并映射为 paused。每次状态变化追加 Goal 插件审计记录。
 - 只有用户创建、编辑或清除目标。启动时把用户给定目标及完成标准写入 Plugin State，并将目标作为普通用户 Message 进入首轮上下文；若目标本身已由当前用户 Message 提供，不重复追加。Goal 投影在之后每个 Model Step 中保持可见。
-- Agent 在每轮之后根据 Goal 判断下一步：若仍有可执行工作，保持 pending continuation；若被外部条件阻塞，调用 Goal 工具暂停并给出需要的输入；若满足用户标准，必须提供验证依据后才能将 Goal 标为 completed。
-- Agent Tool 只能更新进度、登记阻塞、暂停续跑或提交完成请求；完成请求须引用已经结束的验证 Execution / Canonical 证据，且验证不能与完成请求处于同一并发 Tool Batch。用户通过 UI 或命令暂停、恢复、编辑或清除目标。Agent 可以建议修改，但不能自行改变用户目标、约束或验收条件。
-- Goal 进入 completed、paused、needs_input 或 cleared 后清除自动续跑请求。若同一批 Tool 尚未完成，Runtime 仍照常等待 Batch 安全边界。
+- Agent 使用单个 `goal_checkpoint` 工具，新调用仅提供必填的 `action` 和 `progress`：`continue` 记录进展并继续；`block` 将原因和解阻条件写入 `progress` 并暂停；`complete` 将完成结果与核验说明写入 `progress` 并标记完成。结构化证据引用不属于新工具参数，历史 Goal 中的证据仍保留展示。调用 `block` 时，Agent 还要在同一条 Assistant 回复中向用户说明阻塞原因及需要什么才能继续。`block` 和 `complete` 应是该回复中的唯一工具调用，以避免同批其他工具继续执行。
+- Agent Tool 只能更新进度、暂停续跑或提交完成请求；它不能编辑、清除、恢复或重开 Goal。只有 Goal 仍为 active 时，模型才能改变状态。用户通过 UI 或命令暂停、恢复、编辑或清除目标。Agent 可以建议修改，但不能自行改变用户目标、约束或验收条件。
+- Goal 进入 completed、paused 或 cleared 后清除自动续跑请求。若同一批 Tool 尚未完成，Runtime 仍照常等待 Batch 安全边界。
 - 暂停后收到新消息只追加上下文；是否继续由用户 Continue 或编辑后的 Goal 决定。
 
 **上下文与 UI**
@@ -120,7 +120,7 @@ Goal 是同一 Thread 的持续工作目标，由用户明确提供，包括结�
 
 **护栏**
 
-不按累计模型轮数自动暂停 Goal。Agent 可通过明确的 needs_input / paused checkpoint 报告阻塞，用户也可主动暂停；继续时沿用原 Thread 和已持久化 Canonical History。Permission、Executor 和 provider 限制仍独立有效；Goal 活跃不等于获得审批或更宽沙箱。
+不按累计模型轮数自动暂停 Goal。Agent 可通过明确的 `block` checkpoint 报告阻塞；用户也可主动暂停，之后只能由用户恢复。继续时沿用原 Thread 和已持久化 Canonical History。Permission、Executor 和 provider 限制仍独立有效；Goal 活跃不等于获得审批或更宽沙箱。
 
 **Harness 参考与取舍**
 

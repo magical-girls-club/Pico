@@ -85,6 +85,7 @@ const toolTitles: Record<string, string> = {
 };
 
 const argumentLabels: Record<string, string> = {
+  action: 'Action',
   command: 'Command',
   timeout_ms: 'Timeout',
   path: 'File path',
@@ -336,7 +337,7 @@ function collapsedArgumentSummary(name: string, args: JsonRecord, preview?: Tool
     todo_complete: ['id'],
     todo_reopen: ['id'],
     todo_delete: ['id'],
-    goal_checkpoint: ['progress', 'status', 'blocker'],
+    goal_checkpoint: ['action', 'progress'],
     rolling_recall: ['segment_id'],
     rolling_pin: ['segment_id'],
     rolling_warm: ['segment_id'],
@@ -403,14 +404,7 @@ function readableArguments(
     todo_complete: ['id'],
     todo_reopen: ['id'],
     todo_delete: ['id'],
-    goal_checkpoint: [
-      'progress',
-      'status',
-      'blocker',
-      'verificationSummary',
-      'verificationExecutionId',
-      'verificationRecordId',
-    ],
+    goal_checkpoint: ['action', 'progress'],
     rolling_segments: [],
     rolling_recall: ['segment_id'],
     rolling_pin: ['segment_id'],
@@ -501,8 +495,11 @@ function resultSummary(name: string, value: unknown): string | null {
     const kept = Number.isSafeInteger(value.keptSubitemCount) ? Number(value.keptSubitemCount) : 0;
     return kept > 0 ? `Todo item deleted; kept ${kept} subitem${kept === 1 ? '' : 's'}.` : 'Todo item deleted.';
   }
-  if (name === 'goal_checkpoint' && isRecord(value))
-    return `Checkpoint recorded${typeof value.status === 'string' ? ` · ${value.status}` : ''}.`;
+  if (name === 'goal_checkpoint' && isRecord(value)) {
+    if (value.action === 'block' || value.status === 'paused' || value.status === 'needs_input') return 'Goal paused.';
+    if (value.action === 'complete' || value.status === 'completed') return 'Goal completed.';
+    return 'Goal progress recorded.';
+  }
   if (name === 'rolling_segments' && Array.isArray(value))
     return `Listed ${value.length} Rolling Context segment${value.length === 1 ? '' : 's'}.`;
   if ((name === 'memory_search' || name === 'project_memory_search') && Array.isArray(value)) {

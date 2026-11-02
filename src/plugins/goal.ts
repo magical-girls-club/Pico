@@ -139,14 +139,13 @@ export const goalPlugin: PicoPlugin = {
         ...(goal.completionCriteria ? [`Completion criteria: ${goal.completionCriteria}`] : []),
         ...(goal.status === 'active'
           ? [
-              'Work toward this Goal continuously. An active goal_checkpoint records progress; it does not finish the work. After recording an active checkpoint, continue with the next concrete action in this Thread until the completion criteria are met or an external blocker requires user input or a pause.',
-              'Use needs_input or paused only when work is genuinely blocked or should wait for the user. When the completion criteria are met, call goal_checkpoint once with status=completed and put a concise completion report in progress; evidence citations are optional. If you want to attach a Canonical record, call read_thread_history without thread_id to read this Thread. In its returned records, find the original message or tool result containing the verification and copy that record’s seq into verificationRecordSeq; do not use the seq of the read_thread_history call itself or invent a reference. Do not read history just to complete the Goal. After a successful completed checkpoint, stop this Goal and give the user a concise result. If a checkpoint call fails, correct the call or continue useful work; do not repeat the same completion message while this Goal remains active.',
+              'Use goal_checkpoint for every Goal state decision. It requires action and progress. With action=continue, record a concise milestone and continue with the next concrete action. With action=block, put the reason and what is needed to unblock the work in progress; in the same assistant response, tell the user why you cannot continue and what would unblock it. With action=complete, use progress for a concise completion report that says how the completion criteria were verified. For block and complete, make goal_checkpoint the only tool call in that assistant response. Do not mark the Goal complete before its criteria are met. After a successful complete checkpoint, stop Goal work and give the user the concise result. If a checkpoint call fails, correct the call or continue useful work; do not repeat the same completion message while this Goal remains active.',
             ]
           : [
               `Status: ${goal.status}`,
               ...(goal.blocker ? [`Current blocker: ${goal.blocker}`] : []),
               ...(goal.status === 'needs_input'
-                ? ['Pause work that depends on missing input and clearly ask the user for it.']
+                ? ['This legacy Goal is waiting for user input. Clearly state what is needed and do not continue Goal work until the user responds or resumes it.']
                 : goal.status === 'paused'
                   ? ['Do not continue this Goal until the user resumes it.']
                   : ['This Goal is completed. Do not restart it unless the user asks.']),
@@ -174,40 +173,22 @@ export const goalPlugin: PicoPlugin = {
       {
         name: 'goal_checkpoint',
         description:
-          'Record meaningful progress or report a blocker for the current user-defined Goal. For completion, put a concise completion report in progress; evidence references are optional. To attach a Canonical record, call read_thread_history without thread_id and use the seq beside the original verification record in its returned records (not the seq of the history-read call) as verificationRecordSeq. An active checkpoint is non-terminal: continue the Goal with the next concrete action after recording it. Use needs_input or paused only when work must wait. This cannot edit or clear the Goal.',
+          'Record progress and explicitly choose what happens to the current Goal. action=continue records progress and continues work; action=block pauses the Goal, with the reason and what is needed to unblock it in progress; action=complete marks the Goal complete, with a concise completion and verification report in progress. For block and complete, call this tool without other tool calls in the same assistant response. When blocking, explain the reason and what is needed to the user in the same assistant response. This cannot edit, clear, resume, or reopen the Goal.',
         parameters: {
           type: 'object',
           properties: {
-            progress: { type: 'string', description: 'Concise, concrete progress made since the previous checkpoint.' },
-            status: {
+            action: {
               type: 'string',
-              enum: ['active', 'needs_input', 'paused', 'completed'],
-              description:
-                'Use active to record progress and keep working; use needs_input or paused only when work must wait; use completed when the Goal criteria are met. Put the completion report in progress; evidence references are optional.',
+              enum: ['continue', 'block', 'complete'],
+              description: 'The Goal outcome for this checkpoint: continue work, stop because it is blocked, or mark it complete.',
             },
-            blocker: { type: 'string', description: 'What is blocking progress or what input is needed.' },
-            verificationRecordSeq: {
-              type: 'integer',
-              minimum: 1,
-              description:
-                'Optional Canonical History reference. Call read_thread_history with thread_id omitted (the current Thread); in its returned records, use the seq beside the original message or tool result containing the verification, not the seq of the history-read call. Omit this field when you do not need a citation; never guess a seq.',
-            },
-            verificationExecutionId: {
+            progress: {
               type: 'string',
               description:
-                'Legacy optional exact execution ID. Prefer verificationRecordSeq from read_thread_history; omit this field if the exact ID is not already available.',
-            },
-            verificationRecordId: {
-              type: 'string',
-              description:
-                'Legacy optional opaque Canonical record ID. Prefer verificationRecordSeq from read_thread_history; do not pass a seq in this field.',
-            },
-            verificationSummary: {
-              type: 'string',
-              description: 'Optional note about what an attached evidence reference establishes; defaults to progress.',
+                'For continue: concise progress made. For block: why work cannot continue and what would unblock it. For complete: concise result and how the completion criteria were verified.',
             },
           },
-          required: ['progress'],
+          required: ['action', 'progress'],
           additionalProperties: false,
         },
       },
@@ -219,13 +200,26 @@ export const goalPlugin: PicoPlugin = {
         if (goal.status === 'completed')
           throw new Error('The Goal is already completed; only the user can reopen or edit it');
         const progress = requiredString(args.progress, 'progress');
-        const requestedStatus = args.status === undefined ? goal.status : args.status;
+        const actionStatuses: Record<string, GoalStatus> = {
+          continue: 'active',
+          block: 'paused',
+          complete: 'completed',
+        };
+        const hasAction = Object.prototype.hasOwnProperty.call(args, 'action');
+        const requestedStatus = hasAction
+          ? typeof args.action === 'string'
+            ? actionStatuses[args.action]
+            : undefined
+          : args.status === undefined
+            ? goal.status
+            : args.status;
         if (!['active', 'needs_input', 'paused', 'completed'].includes(String(requestedStatus))) {
-          throw new Error('Invalid Goal checkpoint status');
+          throw new Error(hasAction ? 'Invalid Goal checkpoint action' : 'Invalid Goal checkpoint status');
         }
-        if (requestedStatus === 'active' && goal.status !== 'active') {
-          throw new Error('Only the user can resume a paused Goal');
+        if (goal.status !== 'active') {
+          throw new Error('This Goal is not active; only the user can resume or edit it');
         }
+        // Calls persisted before the action/progress schema may still carry status and evidence fields.
         let evidence: GoalEvidence | null = goal.evidence;
         let evidenceWarning: string | undefined;
         if (requestedStatus === 'completed') {
@@ -266,17 +260,24 @@ export const goalPlugin: PicoPlugin = {
           }
         }
         const status = requestedStatus as GoalStatus;
+        const action = status === 'completed' ? 'complete' : status === 'active' ? 'continue' : 'block';
         goal = {
           ...goal,
           status,
           recentProgress: progress,
-          blocker: status === 'needs_input' || status === 'paused' ? String(args.blocker ?? '').trim() : '',
+          blocker:
+            status === 'needs_input' || status === 'paused'
+              ? !hasAction && typeof args.blocker === 'string' && args.blocker.trim()
+                ? args.blocker.trim()
+                : progress
+              : '',
           evidence,
           updatedAt: new Date().toISOString(),
         };
         state.transaction(() => {
           save(goal!);
           audit(thread.id, 'checkpoint', {
+            checkpointAction: action,
             status,
             progress,
             blocker: goal!.blocker,
@@ -286,7 +287,7 @@ export const goalPlugin: PicoPlugin = {
           if (status === 'paused' || status === 'needs_input')
             threads.pause(thread.id, goal!.blocker || `Goal ${status}`);
         });
-        return { status, progress, blocker: goal.blocker, evidence, ...(evidenceWarning ? { evidenceWarning } : {}) };
+        return { action, status, progress, blocker: goal.blocker, evidence, ...(evidenceWarning ? { evidenceWarning } : {}) };
       },
     );
 
