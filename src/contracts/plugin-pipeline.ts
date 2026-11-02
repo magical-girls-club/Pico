@@ -39,6 +39,16 @@ export interface ProjectionInput {
   toolSources?: Record<string, 'runtime' | 'executor' | 'mcp'>;
   mcpTargets?: Record<string, McpToolTarget>;
   provenance?: ProjectionProvenance[];
+  /** Request-local declarations for canonical facts appended during this projection. */
+  transitionEvidence?: ProjectionTransitionEvidence[];
+}
+
+/** In-memory proof that a projection middleware appended only non-conversation transition facts. */
+export interface ProjectionTransitionEvidence {
+  recordId: string;
+  seq: number;
+  sourcePluginId: string;
+  transitionType: string;
 }
 
 export interface PluginModelCallScope {

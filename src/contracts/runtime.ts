@@ -33,8 +33,7 @@ export interface ThreadInitialSnapshot extends ThreadSnapshot {
 }
 
 export type ThreadInitialSnapshotResponse =
-  | { mode: 'initial'; snapshot: ThreadInitialSnapshot }
-  | { mode: 'complete'; snapshot: ThreadSnapshot };
+  { mode: 'initial'; snapshot: ThreadInitialSnapshot } | { mode: 'complete'; snapshot: ThreadSnapshot };
 
 export interface HistoryBranchSummary {
   id: string;
@@ -76,6 +75,10 @@ export interface ProjectionProvenance {
   summaryResponseVisibleTokens?: number;
   /** Durable provider call that produced the summary body and token usage. */
   summaryCallId?: string;
+  /** Source digest used to bind generic summary evidence to its Canonical range. */
+  summarySourceHash?: string;
+  /** Purpose identity of the completed auxiliary call for generic summaries. */
+  summaryPurpose?: string;
   turnIndex?: number;
   /** Half-open range of projected turns attributable to this source. */
   turnStartIndex?: number;
