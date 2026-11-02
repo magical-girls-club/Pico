@@ -67,6 +67,7 @@ import {
   type AssistantStreamExecutions,
 } from './assistant-drafts.js';
 import { assistantDraftStore } from './assistant-drafts-store.js';
+import { useThreadLists } from './use-thread-lists.js';
 import { observeCommittedDraft, reconcileDraftHandoffs, shouldRenderAssistantDraft } from './assistant-draft-handoff.js';
 import { noticeForThread, withThreadNotice, withoutThreadNotice, type ThreadNotices } from './thread-notices.js';
 import { pluginUiContributionKey, toolResultForCall, uiContributionsAt } from './ui-contributions.js';
@@ -695,7 +696,17 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
   const composerState = useRef<ComposerState | null>(null);
   if (composerState.current === null) composerState.current = readComposerState();
   const [projects, setProjects] = useState<Project[]>([]);
-  const [threadsByProject, setThreadsByProject] = useState<Record<string, Thread[]>>({});
+  const threadLists = useThreadLists();
+  const {
+    threadsByProject,
+    setThreadsByProject,
+    threads,
+    setThreads,
+    independentThreads,
+    setIndependentThreads,
+    archivedThreads,
+    setArchivedThreads,
+  } = threadLists;
   const [independentSectionExpanded, setIndependentSectionExpanded] = useState(true);
   const [projectsSectionExpanded, setProjectsSectionExpanded] = useState(true);
   const [independentVisibleCount, setIndependentVisibleCount] = useState(SIDEBAR_PAGE_SIZE);
@@ -704,8 +715,6 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
   const [expandedProjectIds, setExpandedProjectIds] = useState<Set<string>>(() => new Set());
   const [expandedChildThreadIds, setExpandedChildThreadIds] = useState<Set<string>>(() => new Set());
   const [projectId, setProjectId] = useState<string | null>(null);
-  const [threads, setThreads] = useState<Thread[]>([]);
-  const [independentThreads, setIndependentThreads] = useState<Thread[]>([]);
   const independentThreadsRef = useRef(independentThreads);
   independentThreadsRef.current = independentThreads;
   const [independentThreadsLoaded, setIndependentThreadsLoaded] = useState(false);
@@ -770,7 +779,6 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
   const [developerMenuOpen, setDeveloperMenuOpen] = useState(false);
   const [mcpManagerOpen, setMcpManagerOpen] = useState(false);
   const [mcpServerRefreshVersion, setMcpServerRefreshVersion] = useState(0);
-  const [archivedThreads, setArchivedThreads] = useState<Thread[]>([]);
   const [archivedThreadsLoading, setArchivedThreadsLoading] = useState(false);
   const [archivedThreadActionId, setArchivedThreadActionId] = useState<string | null>(null);
   const [pluginActionId, setPluginActionId] = useState<string | null>(null);
@@ -1418,18 +1426,8 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
     );
     archivedThreadVersion.current += 1;
     const isActive = !updated.archivedAt && !updated.deletedAt;
-    const isArchived = Boolean(updated.archivedAt) && !updated.deletedAt;
 
-    setThreadsByProject((current) => updateProjectThreadList(current, updated));
-    setThreads((current) => updateThreadList(current, updated, activeProjectId.current));
-    setIndependentThreads((current) => updated.projectId === null
-      ? updateThreadList(current, updated, null)
-      : current.filter((thread) => thread.id !== updated.id));
-    setArchivedThreads((current) =>
-      isArchived
-        ? upsertProjectThread(current, updated, updated.projectId)
-        : current.filter((thread) => thread.id !== updated.id),
-    );
+    threadLists.applyThread(updated, activeProjectId.current);
 
     if (!isActive && activeThreadId.current === updated.id) {
       const next = activeThreadsRef.current.find(
@@ -1889,16 +1887,11 @@ export function App({ authRequired = false, onSignOut }: { authRequired?: boolea
           ) markLiveEntrance(`record:${record.id}`);
           if (record?.kind === 'message' && record.threadId) {
             if (record.payload.role === 'user' && record.payload.source === 'user' && typeof record.createdAt === 'string') {
-              const updateActivity = (items: Thread[]) => items.map((item) => item.id === record.threadId
-                ? { ...item, lastUserMessageAt: item.lastUserMessageAt && item.lastUserMessageAt > record.createdAt ? item.lastUserMessageAt : record.createdAt }
-                : item);
               independentThreadVersion.current += 1;
               for (const id of projectThreadVersions.current.keys()) {
                 projectThreadVersions.current.set(id, (projectThreadVersions.current.get(id) ?? 0) + 1);
               }
-              setIndependentThreads(updateActivity);
-              setThreads(updateActivity);
-              setThreadsByProject((current) => Object.fromEntries(Object.entries(current).map(([id, items]) => [id, updateActivity(items)])));
+              threadLists.recordActivity(record.threadId, record.createdAt);
             }
             if (record.payload.source === 'user' && typeof record.payload.content === 'string') {
               acceptMessage(record.threadId, record.id, record.payload.content);
