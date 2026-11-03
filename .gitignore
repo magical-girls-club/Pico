@@ -17,3 +17,11 @@ plugins/**/runtime.mjs.map
 # Generated plugin bundles inside the archived implementation.
 reference/plugins/**/runtime.mjs
 reference/plugins/**/runtime.mjs.map
+
+# Clean rewrite build and development state.
+.build/
+.pico-rewrite/
+coverage/
+
+# Private legacy data archives (never source artifacts).
+archives/

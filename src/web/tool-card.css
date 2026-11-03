@@ -1,0 +1,6 @@
+@import './styles/regions/tool-card/layout-controls.css';
+@import './styles/regions/tool-card/readable-surfaces.css';
+@import './styles/regions/tool-card/heading-collapse.css';
+@import './styles/regions/tool-card/shell-output.css';
+@import './styles/regions/tool-card/result-content.css';
+@import './styles/regions/tool-card/responsive.css';

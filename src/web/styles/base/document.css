@@ -1,0 +1,118 @@
+:root {
+  font-family: var(--pico-font-body);
+  color: var(--pico-text-primary);
+  background: var(--pico-page-bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --ink: var(--pico-text-primary);
+  --muted: var(--pico-text-muted);
+  --soft: var(--pico-text-subtle);
+  --line: var(--pico-border-subtle);
+  --paper: var(--pico-surface-primary);
+  --sage: var(--pico-accent);
+  --sage-dark: var(--pico-accent-strong);
+  --sage-pale: var(--pico-accent-subtle);
+  --lavender: var(--pico-decor-lavender);
+  --peach: var(--pico-decor-peach);
+  --conversation-detail-card-width: 300px;
+  --shadow: var(--pico-shadow-panel);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 0;
+  background: var(--pico-page-bg);
+  background-image: var(--pico-theme-background-image, none);
+  background-size: var(--pico-theme-background-size);
+  background-position: var(--pico-theme-background-position);
+  background-repeat: var(--pico-theme-background-repeat);
+  background-attachment: fixed;
+  touch-action: pan-x pan-y;
+}
+@supports (height: 100dvh) {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+  }
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  color: inherit;
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible,
+[role='button']:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--pico-focus-ring);
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+:where(
+  button:not(:disabled),
+  a[href],
+  summary,
+  [role='button'],
+  select,
+  input[type='button'],
+  input[type='submit'],
+  input[type='reset']
+) {
+  transition:
+    transform 0.12s ease,
+    filter 0.12s ease;
+}
+@media (hover: hover) {
+  :where(
+    button:not(:disabled),
+    a[href],
+    summary,
+    [role='button'],
+    select,
+    input[type='button'],
+    input[type='submit'],
+    input[type='reset']
+  ):hover {
+    filter: brightness(0.97);
+  }
+}
+:where(
+  button:not(:disabled),
+  a[href],
+  summary,
+  [role='button'],
+  select,
+  input[type='button'],
+  input[type='submit'],
+  input[type='reset']
+):active {
+  transform: scale(0.98);
+}

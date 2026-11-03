@@ -1,5 +1,7 @@
 # Pico 模块交换与共享数据契约
 
+> 2026-11-03 实施范围更新：用户已要求停止旧 Runtime，并归档现有数据。新实现采用全新数据格式，不提供旧数据库迁移或旧数据读取兼容；文中旧数据迁移/旧 Agent 兼容发布的要求不再属于本轮验收。新格式自身的重启恢复、版本契约、可靠结果交接与资源边界仍然必须实现。目录不再重新调整，继续使用当前项目根目录，`reference/` 保留旧受管源码。
+
 状态：重写接口设计草案。日期：2026-11-03。配套行为规范：[分层架构与行为契约设计](PICO_REWRITE_分层架构与行为契约设计_v1.md)。
 
 本文定义模块之间允许交换的数据、生产者与消费者、提交边界及兼容规则。主设计的 G1–G6 定义行为，本契约定义承载这些行为的边界；修改内部算法、存储布局或第三方协议时，应尽量只改变所属模块及其适配器。这里的接口与类型是实现前的规范，不表示已经存在对应代码。
@@ -65,6 +67,9 @@ ThreadId、ProjectId、MessageId、RecordId、InvocationId、RoundId、CallMembe
 Counter 是编码族，不是允许混传的单一参数类型。公开字段使用 owner 声明的名义别名：ConversationSequence、InboxWatermark、NotificationSequence、ProducerEpoch、SubmissionSequence、LeaseGeneration、RenewalSequence、Utf16Offset、ByteOffset、ByteLength；同一编码不代表可赋值。新增模块可以声明自己的计数域，不修改一个全局枚举；scope/单位由具体字段和所属身份共同验证。
 
 写请求的可信 `CommandContext={operationId,actor,receiverAuthority,requiredContract}` 由 adapter 注入。对外快照/握手给出 receiverAuthority，消费者的后续写必须针对同一状态实例；恢复后旧请求不能只因 revision 数字恰好相等就被应用。跨模块 VersionEvidence 在捕获的 authority 范围内解释，不比较不同恢复实例的 revision。进程内异步句柄同样绑定该实例，恢复先隔离旧句柄再开放新接纳。
+
+本轮 HTTP adapter 使用 `GET /api/auth/status` 和所有 API 响应的 `X-Pico-Authority` 发布 `base64url(UTF8(JSON.stringify({installationId,recoveryEpoch})))`。除登录/注销外的写请求必须携带相同的 `X-Pico-Expected-Authority`；缺失或不等即拒绝，不能由服务端补为当前实例。Web 页首次握手后固定这个值；检测到改变就冻结该页写入，显式刷新后才重新握手。operationId 的固定摘要还必须包含契约、完整 actor、接收实例和业务输入，因此跨主体复用不能命中旧收据。
+
 
 ### 2.2 固定意图和摘要
 
@@ -751,3 +756,12 @@ JSON 命令按固定 schema 严格验证；只忽略声明为非语义扩展的 
 | 导入和公开面 | 公共包不导出内部 state/SQL/SDK；插件拿不到未声明 facet；公开 DTO 用 allowlist 映射，不继承私有实体 |
 
 以上是实施验收要求，不是本次已经运行或通过的代码测试。评审一次契约修改时列出受影响的 owner、消费者与版本范围，连同这些检查一起更新；无需为了私有实现变化同步改写全部模块。
+
+
+## 16 本轮实现的明确关联与恢复边界
+
+- 历史 `recordId`、`messageId`、model invocation、model execution、tool call 和 tool execution 都是独立身份。Web DTO 的 MessagePayload 传 `messageId`，AssistantPayload 传实际 `executionId`，每个 ToolCall 传实际 tool `executionId`。客户端不拼接身份。ExecutionView 的 `projectionThrough` 与 `assistantSeq` 由 Runtime 提交，草稿缓存不能冒充执行状态 owner。
+- Agent 终态发布时 `terminalRevision == receiptRevision`。ACK 可以推进 receiptRevision，但 terminalRevision/digest 固定；Runtime 必须先验证终态并在同一事务落盘原始收据、输出摘要/内容引用和语义结果，再 ACK。OutputPage 按 streamId 查询，channel 仅表示 stdout/stderr 等用途。
+- Shell 启动在用户命令前等待明确 gate；进程身份记录持久化成功后才放行。调用方取消与运行期限先请求退出，宽限期后终止原进程组，确认实际进程关闭再给终态。Runtime shutdown 使用 detach，不把停止观察伪装成工具取消。
+- 连接 Profile 的 endpoint/root 修改仅用于新绑定；既有 Thread 保持目标。换 endpoint 时已有凭据必须显式重新提供或清空；同目标 token 轮换由环境 owner 提升配置 revision。释放租约和纯观察不能启动环境。
+- 新格式离线恢复产生新的 Runtime authority，保留安装身份以维持 ContentRef。恢复隔离由 Runtime 自己提交；未知工具效果保持阻塞，无未知效果的旧 Thread 经显式 Continue 才推进。旧数据归档不参与此流程。

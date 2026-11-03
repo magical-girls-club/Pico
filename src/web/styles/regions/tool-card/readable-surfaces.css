@@ -1,0 +1,57 @@
+.tool-card .tool-readable-field > pre,
+.tool-card .tool-command-preview,
+.tool-card .tool-result-content,
+.tool-card .tool-search-match,
+.tool-card .tool-result-list pre {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 9px 10px;
+  color: var(--pico-tool-code-text);
+  background: var(--pico-tool-code-surface);
+  border: 1px solid var(--pico-tool-code-border);
+  border-radius: 7px;
+  font: 11px/1.55 var(--pico-font-tool-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool-card .tool-search-match {
+  max-height: none;
+  overflow: visible;
+}
+
+.tool-card .tool-long-field > pre {
+  max-height: 300px;
+}
+
+.tool-card .tool-inline-field {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.tool-card .tool-inline-field .tool-field-label {
+  margin: 0;
+}
+
+.tool-card .tool-command-preview {
+  color: var(--pico-tool-command-text);
+  background: var(--pico-tool-command-surface);
+}
+
+.tool-card .tool-command-caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.1em;
+  margin-left: 1px;
+  vertical-align: -0.17em;
+  background: var(--pico-tool-caret);
+  animation: tool-caret-blink 1s steps(2, start) infinite;
+}
+
+@keyframes tool-caret-blink {
+  to {
+    visibility: hidden;
+  }
+}

@@ -1,0 +1,758 @@
+.conversation-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 32px 0;
+  scrollbar-width: none;
+}
+.conversation-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+}
+.tool-card-body:not(.tool-shell-body)::-webkit-scrollbar {
+  width: 9px;
+}
+.tool-card-body:not(.tool-shell-body)::-webkit-scrollbar-track {
+  background: var(--pico-conversation-code-scroll-track);
+  border-radius: 999px;
+}
+.tool-card-body:not(.tool-shell-body)::-webkit-scrollbar-thumb {
+  background: var(--pico-conversation-code-scroll-thumb);
+  border: 2px solid var(--pico-conversation-code-scroll-track);
+  border-radius: 999px;
+}
+.tool-card-body:not(.tool-shell-body)::-webkit-scrollbar-thumb:hover {
+  background: var(--pico-conversation-code-scroll-thumb-hover);
+}
+.thread-scrollbar {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 8px;
+  bottom: 12px;
+  width: 12px;
+  background: var(--pico-conversation-scroll-track);
+  border: 1px solid var(--pico-conversation-scroll-border);
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: none;
+}
+.thread-scrollbar[aria-hidden='true'] {
+  visibility: hidden;
+}
+.thread-scrollbar:focus-visible {
+  outline: 2px solid var(--pico-conversation-scroll-focus);
+  outline-offset: 2px;
+}
+.thread-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  left: 1px;
+  min-height: 36px;
+  background: var(--pico-conversation-scroll-thumb);
+  border: 1px solid var(--pico-conversation-scroll-thumb-border);
+  border-radius: 999px;
+  box-shadow: 0 1px 3px var(--pico-conversation-scroll-thumb-shadow);
+  cursor: grab;
+}
+.thread-scrollbar:hover .thread-scrollbar-thumb {
+  background: var(--pico-conversation-scroll-thumb-active);
+}
+.thread-scrollbar:active .thread-scrollbar-thumb {
+  cursor: grabbing;
+}
+.new-content-button {
+  position: absolute;
+  z-index: 3;
+  right: 27px;
+  bottom: 10px;
+  padding: 7px 12px;
+  color: var(--pico-conversation-new-content-text);
+  background: var(--pico-conversation-surface);
+  border: 1px solid var(--pico-conversation-new-content-border);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px var(--pico-conversation-new-content-shadow);
+  font-size: var(--pico-conversation-font-size-supporting);
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.new-content-button:hover {
+  color: var(--pico-conversation-new-content-hover-text);
+  background: var(--pico-conversation-new-content-hover-surface);
+  border-color: var(--pico-conversation-new-content-hover-border);
+}
+.new-content-button:focus-visible {
+  outline: 2px solid var(--pico-conversation-focus);
+  outline-offset: 2px;
+}
+.conversation-scroll-follow-latest {
+  overflow-anchor: none;
+}
+.conversation-scroll-preserve-anchor {
+  overflow-anchor: none;
+}
+.timeline {
+  display: flex;
+  flex-direction: column;
+  width: min(810px, 100%);
+  min-height: 100%;
+  gap: 27px;
+  margin: 0 auto;
+  padding: 16px 20px 38px;
+}
+.history-load-more {
+  align-self: center;
+  min-height: 36px;
+  padding: 0 14px;
+  color: var(--pico-conversation-history-text);
+  background: var(--pico-conversation-history-surface);
+  border: 1px solid var(--pico-conversation-history-border);
+  border-radius: 999px;
+  font-size: var(--pico-conversation-font-size-supporting);
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    transform 120ms ease,
+    filter 120ms ease;
+}
+.history-load-more:hover:not(:disabled) {
+  background: var(--pico-conversation-history-hover-surface);
+  border-color: var(--pico-conversation-history-hover-border);
+}
+.history-load-more:disabled {
+  color: var(--pico-conversation-history-disabled-text);
+  cursor: wait;
+}
+.user-message,
+.assistant-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+.live-content-entrance {
+  animation: fade-in 140ms ease-out;
+}
+.user-message {
+  justify-content: flex-end;
+}
+.assistant-avatar,
+.user-avatar {
+  display: grid;
+  flex: 0 0 25px;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 9px;
+}
+.assistant-avatar {
+  color: var(--pico-conversation-avatar-foreground);
+  background: var(--pico-conversation-assistant-avatar-gradient);
+}
+:root[data-pico-color-scheme='dark'] .assistant-avatar {
+  box-shadow: inset 0 0 0 1px var(--pico-shell-brand-mark-welcome-mark-border);
+}
+.assistant-avatar-toggle {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  transition: box-shadow 0.15s ease;
+}
+.assistant-avatar-toggle:hover {
+  box-shadow: 0 0 0 3px var(--pico-conversation-avatar-hover-ring);
+}
+:root[data-pico-color-scheme='dark'] .assistant-avatar-toggle:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--pico-shell-brand-mark-welcome-mark-border),
+    0 0 0 3px var(--pico-conversation-avatar-hover-ring);
+}
+.assistant-avatar-toggle:focus-visible {
+  outline: 2px solid var(--pico-conversation-avatar-focus);
+  outline-offset: 2px;
+}
+.user-avatar {
+  order: 2;
+  color: var(--pico-conversation-user-avatar-text);
+  background: var(--pico-conversation-user-avatar-surface);
+  border: 1px solid var(--pico-conversation-user-avatar-border);
+}
+.message-body {
+  min-width: 0;
+  max-width: min(690px, calc(100% - 42px));
+}
+.user-message > .message-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.user-message.has-model-execution-groups:not(.incoming-message) > .message-body {
+  flex: 1;
+  max-width: none;
+}
+.message-author {
+  display: flex;
+  align-items: center;
+  min-height: 21px;
+  gap: 5px;
+  margin-bottom: 5px;
+  color: var(--pico-conversation-author-text);
+  font-size: var(--pico-conversation-font-size-meta);
+  font-weight: var(--pico-conversation-font-weight-semibold);
+}
+.user-message-rewind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 7px;
+  padding: 2px 5px;
+  color: var(--pico-conversation-rewind-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: var(--pico-conversation-font-size-caption);
+  font-weight: var(--pico-conversation-font-weight-medium);
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background 120ms ease,
+    border-color 120ms ease;
+}
+.user-message-rewind:hover:not(:disabled),
+.user-message-rewind:focus-visible {
+  color: var(--pico-conversation-rewind-hover-text);
+  background: var(--pico-conversation-rewind-hover-surface);
+  border-color: var(--pico-conversation-rewind-hover-border);
+}
+.user-message-rewind:focus-visible {
+  outline: 2px solid var(--pico-conversation-avatar-focus);
+  outline-offset: 1px;
+}
+.user-message-rewind:disabled {
+  color: var(--pico-conversation-rewind-disabled-text);
+  cursor: wait;
+}
+.model-label,
+.usage-label {
+  color: var(--pico-conversation-model-label);
+  font-size: var(--pico-conversation-font-size-caption);
+  font-weight: var(--pico-conversation-font-weight-regular);
+}
+.completion-label {
+  color: var(--pico-conversation-completion-label);
+  font-size: var(--pico-conversation-font-size-caption);
+  font-weight: var(--pico-conversation-font-weight-medium);
+}
+.inline-link {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 0;
+  color: var(--pico-conversation-inline-link);
+  background: none;
+  border: 0;
+  font-size: var(--pico-conversation-font-size-caption);
+  cursor: pointer;
+}
+.user-bubble {
+  max-width: 100%;
+  padding: 10px 13px;
+  color: var(--pico-conversation-user-message-text);
+  background: var(--pico-conversation-user-message-surface);
+  border: 1px solid var(--pico-conversation-user-message-border);
+  border-radius: 13px 4px 13px 13px;
+  font-size: var(--pico-conversation-font-size-compact-body);
+  line-height: var(--pico-conversation-line-height-message);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.user-message.has-model-execution-groups:not(.incoming-message) > .message-body > .user-bubble {
+  max-width: min(100%, 690px);
+}
+.incoming-message {
+  justify-content: flex-start;
+}
+.incoming-message .user-avatar {
+  order: 0;
+  color: var(--pico-conversation-incoming-avatar-text);
+  background: var(--pico-conversation-incoming-avatar-surface);
+  border-color: var(--pico-conversation-incoming-avatar-border);
+}
+.incoming-message > .message-body {
+  align-items: flex-start;
+}
+.incoming-message .user-bubble {
+  color: var(--pico-conversation-incoming-message-text);
+  background: var(--pico-conversation-incoming-message-surface);
+  border-color: var(--pico-conversation-incoming-message-border);
+  border-radius: 4px 13px 13px 13px;
+}
+.markdown-like {
+  color: var(--pico-conversation-body-text);
+  font-size: var(--pico-conversation-font-size-body);
+  line-height: var(--pico-conversation-line-height-markdown);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.draft-message .markdown-like {
+  color: var(--pico-conversation-draft-text);
+}
+.typing-label {
+  color: var(--pico-conversation-typing-text);
+  font-size: var(--pico-conversation-font-size-caption);
+  font-weight: var(--pico-conversation-font-weight-regular);
+}
+.cursor-block {
+  display: inline-block;
+  width: 6px;
+  height: 13px;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--pico-conversation-cursor);
+  border-radius: 2px;
+  animation: blink 1s steps(2, start) infinite;
+}
+.tool-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  width: 100%;
+}
+.tool-group-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 1px 2px;
+  color: var(--pico-conversation-group-label);
+  font-size: var(--pico-conversation-font-size-caption);
+}
+.tool-group-label span {
+  color: var(--pico-conversation-group-label-detail);
+}
+.conversation-detail-card,
+.plugin-ui-host-rendered--thread-card > .plugin-ui-tree > .plugin-ui-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 9px 11px;
+  overflow: hidden;
+  color: var(--pico-conversation-detail-text);
+  background: var(--pico-conversation-detail-surface);
+  border: 1px solid var(--pico-conversation-detail-border);
+  border-radius: 10px;
+}
+.conversation-detail-card[open] {
+  background: var(--pico-conversation-detail-surface);
+}
+.conversation-detail-card > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pico-conversation-detail-label);
+  font-size: var(--pico-conversation-font-size-meta);
+  font-weight: var(--pico-conversation-font-weight-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+.conversation-detail-card > summary::-webkit-details-marker,
+.conversation-detail-row > summary::-webkit-details-marker {
+  display: none;
+}
+.detail-chevron {
+  flex: 0 0 auto;
+  color: var(--pico-conversation-chevron);
+  transition: transform 0.15s;
+}
+.conversation-detail-card[open] > summary .detail-chevron,
+.conversation-detail-row[open] > summary .detail-chevron {
+  transform: rotate(90deg);
+}
+.tool-name {
+  color: var(--pico-conversation-detail-label);
+  font-family: inherit;
+  font-size: var(--pico-conversation-font-size-meta);
+  font-weight: var(--pico-conversation-font-weight-semibold);
+}
+.tool-card.tool-failed,
+.tool-card.tool-interrupted,
+.tool-card.tool-has-error {
+  color: var(--pico-conversation-error-text);
+  background: var(--pico-conversation-error-surface);
+  border-color: var(--pico-conversation-error-border);
+}
+.tool-has-error .conversation-detail-row > summary {
+  color: var(--pico-conversation-error-text);
+}
+.tool-status {
+  margin-left: auto;
+  padding: 3px 7px;
+  color: var(--pico-conversation-status-text);
+  background: var(--pico-conversation-status-surface);
+  border-radius: 999px;
+  font-size: var(--pico-conversation-font-size-caption);
+  text-transform: capitalize;
+}
+.status-running {
+  color: var(--pico-conversation-running-text);
+  background: var(--pico-conversation-running-surface);
+  box-shadow: inset 0 0 0 1px var(--pico-conversation-running-outline);
+}
+.status-completed,
+.status-allowed {
+  color: var(--pico-conversation-completed-text);
+  background: var(--pico-conversation-completed-surface);
+}
+.status-failed,
+.status-interrupted,
+.status-denied {
+  color: var(--pico-conversation-error-muted);
+  background: var(--pico-conversation-error-muted-surface);
+}
+.tool-has-error .tool-status {
+  color: var(--pico-conversation-error-text);
+  background: var(--pico-conversation-error-muted-surface);
+}
+.status-pending {
+  color: var(--pico-conversation-pending-text);
+  background: var(--pico-conversation-pending-surface);
+}
+.tool-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 8px 0 0;
+}
+.tool-card-body:not(.tool-shell-body) {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--pico-conversation-scrollbar-thumb-subtle) var(--pico-conversation-code-scroll-track);
+}
+.conversation-detail-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pico-conversation-detail-divider);
+}
+.tool-card-body > .conversation-detail-row:first-child {
+  margin-top: 0;
+}
+.conversation-detail-row > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  color: var(--pico-conversation-detail-label);
+  font-size: var(--pico-conversation-font-size-meta);
+  font-weight: var(--pico-conversation-font-weight-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+.tool-detail pre,
+.projection-view {
+  max-height: 180px;
+  overflow: auto;
+  margin: 7px 0 0;
+  padding: 10px;
+  color: var(--pico-conversation-code-text);
+  background: var(--pico-conversation-code-surface);
+  border-radius: 7px;
+  font-family: var(--pico-font-code);
+  font-size: var(--pico-conversation-font-size-caption);
+  line-height: var(--pico-conversation-line-height-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tool-failed .tool-detail pre,
+.tool-interrupted .tool-detail pre,
+.tool-output-error {
+  color: var(--pico-conversation-error-text);
+  background: var(--pico-conversation-code-error-surface);
+}
+.tool-detail .tool-output {
+  max-height: 260px;
+}
+.projection-view {
+  max-height: 340px;
+}
+.projection-card {
+  margin-top: 8px;
+}
+.projection-chevron {
+  flex: 0 0 auto;
+  color: var(--pico-conversation-chevron);
+  transition: transform 0.15s;
+}
+.projection-note,
+.projection-state,
+.projection-error {
+  margin: 8px 0;
+  font-size: var(--pico-conversation-font-size-meta);
+  line-height: var(--pico-conversation-line-height-compact);
+}
+.projection-error {
+  color: var(--pico-conversation-error-muted);
+}
+.model-execution-branch-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  width: min(100%, 560px);
+  margin-top: 27px;
+}
+.model-execution-branch-group > .assistant-message {
+  width: 100%;
+}
+.model-execution-branch-group > .assistant-message > .message-body > .message-author {
+  margin-bottom: 2px;
+}
+.model-execution-branch-group .model-input-attempt-controls > .projection-card {
+  margin-top: 8px;
+}
+.model-execution-empty-output,
+.model-execution-status-note {
+  margin: 1px 0 4px;
+  color: var(--pico-conversation-execution-waiting);
+  font-size: var(--pico-conversation-font-size-meta);
+  line-height: var(--pico-conversation-line-height-compact);
+}
+.user-message.has-model-execution-groups:not(.incoming-message) > .message-body > .model-execution-branch-group {
+  align-self: flex-start;
+}
+.model-execution-error {
+  margin: 1px 0 4px;
+  color: var(--pico-conversation-error-text);
+  font-size: var(--pico-conversation-font-size-meta);
+  line-height: var(--pico-conversation-line-height-compact);
+  overflow-wrap: anywhere;
+}
+.model-execution-error > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 15px;
+  cursor: pointer;
+  list-style: none;
+}
+.model-execution-error > summary::-webkit-details-marker {
+  display: none;
+}
+.model-execution-error[open] > summary .projection-chevron {
+  transform: rotate(90deg);
+}
+.model-execution-error > p {
+  margin: 5px 0;
+}
+.incoming-message .model-execution-branch-group {
+  align-self: flex-start;
+  align-items: flex-start;
+}
+.model-attempt-switcher {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pico-conversation-attempt-switcher);
+  font-size: var(--pico-conversation-font-size-caption);
+}
+.model-input-attempt-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+}
+.model-input-action-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+}
+.model-input-action-row > .conversation-detail-card {
+  flex: 1 1 auto;
+  width: auto;
+}
+.model-input-prompt-section,
+.provider-request-section {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--pico-conversation-section-divider);
+}
+.model-input-prompt-section > summary,
+.provider-request-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pico-conversation-section-heading);
+  font-size: var(--pico-conversation-font-size-meta);
+  font-weight: var(--pico-conversation-font-weight-semibold);
+  list-style: none;
+  cursor: pointer;
+}
+.model-input-prompt-section > summary::-webkit-details-marker,
+.provider-request-section > summary::-webkit-details-marker {
+  display: none;
+}
+.model-input-prompt-section[open] > summary .projection-chevron,
+.provider-request-section[open] > summary .projection-chevron {
+  transform: rotate(90deg);
+}
+.model-input-prompt-section > .projection-note,
+.provider-request-section > .projection-note {
+  margin: 0 0 7px;
+}
+.model-input-prompt-section > .projection-view {
+  margin-top: 0;
+}
+.provider-request-fields {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.provider-request-field {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.32fr) minmax(0, 1fr);
+  gap: 10px;
+  font-size: var(--pico-conversation-font-size-meta);
+  line-height: var(--pico-conversation-line-height-meta);
+}
+.provider-request-field > dt {
+  color: var(--pico-conversation-request-field);
+  font-weight: var(--pico-conversation-font-weight-semibold);
+}
+.provider-request-field > dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--pico-conversation-request-value);
+  overflow-wrap: anywhere;
+}
+.model-attempt-actions {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 5px;
+  margin-top: 1px;
+}
+.model-retry-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 23px;
+  padding: 2px 8px;
+  color: var(--pico-conversation-detail-label);
+  background: var(--pico-conversation-retry-surface);
+  border: 1px solid var(--pico-conversation-retry-border);
+  border-radius: 999px;
+  font-size: var(--pico-conversation-font-size-caption);
+  cursor: pointer;
+}
+.model-retry-button:hover:not(:disabled) {
+  color: var(--pico-conversation-retry-hover-text);
+  background: var(--pico-conversation-retry-hover-surface);
+  border-color: var(--pico-conversation-retry-hover-border);
+}
+.model-retry-button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.model-retry-error {
+  color: var(--pico-conversation-error-muted);
+  font-size: var(--pico-conversation-font-size-caption);
+  line-height: var(--pico-conversation-line-height-snug);
+  overflow-wrap: anywhere;
+}
+.model-attempt-switcher button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--pico-conversation-attempt-switcher);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.model-attempt-switcher button:hover:not(:disabled) {
+  color: var(--pico-conversation-attempt-hover-text);
+  background: var(--pico-conversation-attempt-hover-surface);
+  border-color: var(--pico-conversation-attempt-hover-border);
+}
+.model-attempt-switcher button:focus-visible {
+  outline: 2px solid var(--pico-conversation-attempt-focus);
+  outline-offset: 1px;
+}
+.model-attempt-switcher button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.projection-attempt {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--pico-conversation-detail-divider);
+}
+.projection-view {
+  max-height: 340px;
+  overflow: auto;
+  margin: 7px 0 0;
+  padding: 10px;
+  color: var(--pico-conversation-code-text);
+  background: var(--pico-conversation-code-surface);
+  border-radius: 7px;
+  font-family: var(--pico-font-code);
+  font-size: var(--pico-conversation-font-size-caption);
+  line-height: var(--pico-conversation-line-height-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.subtle-inline {
+  color: var(--pico-conversation-subtle-inline);
+  font-size: var(--pico-conversation-font-size-caption);
+}
+.empty-thread {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: 260px;
+  padding: 40px 0;
+  color: var(--pico-conversation-empty-text);
+  text-align: center;
+}
+.tiny-spinner.thread-history-spinner {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-bottom: 13px;
+  border-width: 2px;
+}
+.empty-orbit {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 13px;
+  color: var(--pico-conversation-empty-icon);
+  background: var(--pico-conversation-empty-icon-surface);
+  border-radius: 15px;
+  font-size: var(--pico-conversation-font-size-empty-icon);
+}
+.empty-thread h2 {
+  margin: 0 0 6px;
+  color: var(--pico-conversation-empty-heading);
+  font-family: var(--pico-font-display);
+  font-size: var(--pico-conversation-font-size-empty-heading);
+  font-weight: var(--pico-conversation-font-weight-regular);
+}
+.empty-thread p {
+  max-width: 275px;
+  margin: 0;
+  color: var(--pico-conversation-empty-copy);
+  font-size: var(--pico-conversation-font-size-supporting);
+  line-height: var(--pico-conversation-line-height-message);
+}

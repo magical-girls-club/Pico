@@ -1,0 +1,95 @@
+.tool-card .tool-result-location,
+.tool-card .tool-result-item {
+  color: var(--pico-tool-result-text);
+  font-size: var(--pico-tool-result-location-size);
+  overflow-wrap: anywhere;
+}
+
+.tool-card .tool-result-location {
+  margin-bottom: 5px;
+  font-family: var(--pico-font-tool-code);
+}
+
+.tool-card .tool-result-note,
+.tool-card .tool-empty-input {
+  color: var(--pico-tool-text-muted);
+  font-size: var(--pico-tool-result-note-size);
+}
+
+.tool-card .tool-result-item {
+  padding: 6px 8px;
+  background: var(--pico-tool-code-surface);
+  border-radius: 5px;
+  font-family: var(--pico-font-tool-code);
+}
+
+.tool-card .tool-search-match + .tool-search-match,
+.tool-card .tool-result-list pre + pre {
+  margin-top: 5px;
+}
+
+.tool-card .tool-result-content {
+  max-height: 320px;
+}
+
+.tool-card .tool-nested-fields,
+.tool-card .tool-nested-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tool-card .tool-nested-item {
+  min-width: 0;
+  padding: 7px 8px;
+  background: var(--pico-tool-nested-surface);
+  border: 1px solid var(--pico-tool-code-border);
+  border-radius: 6px;
+}
+
+.tool-card .tool-nested-field + .tool-nested-field {
+  margin-top: 2px;
+}
+
+.tool-card .tool-nested-field > pre,
+.tool-card .tool-nested-item > pre,
+.tool-card .tool-nested-item .tool-nested-field > pre {
+  max-height: 240px;
+  margin: 0;
+  padding: 5px 7px;
+  color: var(--pico-tool-nested-text);
+  background: var(--pico-tool-content-surface);
+  border-radius: 5px;
+  font: 10px/1.5 var(--pico-font-tool-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tool-card .tool-nested-item .tool-field-label {
+  margin-bottom: 3px;
+}
+
+.tool-card .tool-nested-empty {
+  color: var(--pico-tool-text-muted);
+  font-size: var(--pico-tool-nested-empty-size);
+}
+
+.tool-card .tool-readable-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.tool-card .tool-readable-errors pre {
+  margin: 0;
+  padding: 8px 9px;
+  color: var(--pico-tool-readable-error-text);
+  background: var(--pico-tool-error-surface);
+  border: 1px solid var(--pico-tool-error-border);
+  border-radius: 6px;
+  font-size: var(--pico-tool-result-error-size);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

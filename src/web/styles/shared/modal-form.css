@@ -1,0 +1,217 @@
+.modal-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: var(--pico-surface-modal-backdrop);
+  backdrop-filter: blur(5px);
+  animation: fade-in 0.16s ease-out;
+}
+.modal {
+  backdrop-filter: var(--pico-material-backdrop);
+  width: min(490px, 100%);
+  max-height: min(90dvh, 790px);
+  overflow-y: auto;
+  padding: 22px;
+  background: var(--pico-surface-modal-fill);
+  border: 1px solid var(--pico-surface-modal-border);
+  border-radius: 20px;
+  box-shadow: 0 24px 80px var(--pico-surface-modal-shadow);
+}
+.modal.conversation-history-modal {
+  width: min(640px, 100%);
+}
+.modal-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.modal-heading .eyebrow {
+  margin-bottom: 6px;
+}
+.modal-heading h2 {
+  margin: 0;
+  color: var(--pico-control-modal-heading-text);
+  font-family: var(--pico-font-display);
+  font-size: var(--pico-control-modal-heading-font-size);
+  font-weight: var(--pico-control-modal-heading-font-weight);
+  letter-spacing: var(--pico-control-modal-heading-letter-spacing);
+}
+.modal-heading .icon-button {
+  margin: -4px -4px 0 0;
+}
+.modal-error {
+  margin: 0 0 15px;
+}
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.form-intro {
+  margin: -8px 0 3px;
+  color: var(--pico-control-modal-intro-text);
+  font-size: var(--pico-control-modal-intro-font-size);
+  line-height: var(--pico-control-modal-intro-line-height);
+}
+.form-stack label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--pico-control-form-label-text);
+  font-size: var(--pico-control-form-label-font-size);
+  font-weight: var(--pico-control-form-label-font-weight);
+}
+.form-stack input:not([type='range']) {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 11px;
+  color: var(--pico-control-form-input-text);
+  background: var(--pico-control-form-input-fill);
+  border: 1px solid var(--pico-control-form-input-border);
+  border-radius: 9px;
+  font-size: var(--pico-control-form-input-font-size);
+  font-weight: var(--pico-control-form-input-font-weight);
+}
+.form-stack select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 11px;
+  color: var(--pico-control-form-input-text);
+  background: var(--pico-control-form-input-fill);
+  border: 1px solid var(--pico-control-form-input-border);
+  border-radius: 9px;
+  font-size: var(--pico-control-form-input-font-size);
+  font-weight: var(--pico-control-form-input-font-weight);
+}
+.form-stack input::placeholder {
+  color: var(--pico-control-form-placeholder-text);
+}
+.field-note {
+  color: var(--pico-control-form-note-text);
+  font-size: var(--pico-control-form-note-font-size);
+  font-weight: var(--pico-control-form-note-font-weight);
+}
+.form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 5px;
+}
+.form-actions .field-note {
+  max-width: 220px;
+  line-height: var(--pico-control-form-actions-note-line-height);
+}
+.path-suggestion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 9px 10px;
+  color: var(--pico-control-path-suggestion-text);
+  background: var(--pico-surface-path-suggestion-fill);
+  border: 1px solid var(--pico-surface-path-suggestion-border);
+  border-radius: 9px;
+  text-align: left;
+  cursor: pointer;
+}
+.path-suggestion span {
+  font-size: var(--pico-control-path-suggestion-title-font-size);
+  font-weight: var(--pico-control-path-suggestion-title-font-weight);
+}
+.path-suggestion code {
+  color: var(--pico-control-path-suggestion-code);
+  font-size: var(--pico-control-path-suggestion-code-font-size);
+  overflow-wrap: anywhere;
+}
+
+.provider-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.provider-instance {
+  overflow: hidden;
+  border: 1px solid var(--pico-surface-provider-card-border);
+  border-radius: 12px;
+  background: var(--pico-surface-provider-card-fill);
+}
+.provider-instance summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  cursor: pointer;
+  list-style: none;
+}
+.provider-instance summary::-webkit-details-marker {
+  display: none;
+}
+.provider-instance summary::before {
+  content: '▸';
+  color: var(--pico-control-provider-caret);
+}
+.provider-instance[open] summary::before {
+  content: '▾';
+}
+.provider-instance summary .field-note {
+  margin: 0 0 0 auto;
+}
+.provider-instance-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px;
+  border-top: 1px solid var(--pico-surface-provider-divider);
+}
+.provider-instance-content > :first-child {
+  align-self: stretch;
+}
+.provider-types {
+  display: grid;
+  gap: 8px;
+}
+.provider-types button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+}
+
+.provider-instance-name {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 6px;
+  color: var(--pico-control-provider-label-text);
+  font-size: var(--pico-control-provider-instance-name-font-size);
+}
+.provider-instance-name input {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--pico-surface-provider-input-border);
+  border-radius: 8px;
+  background: var(--pico-surface-provider-input-fill);
+  font: inherit;
+  font-size: var(--pico-control-provider-instance-input-font-size);
+}
+.provider-instance-actions {
+  display: flex;
+  gap: 8px;
+  align-self: stretch;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--pico-surface-provider-divider);
+}
+.provider-title-input {
+  min-width: 0;
+  font: inherit;
+  padding: 4px 6px;
+}

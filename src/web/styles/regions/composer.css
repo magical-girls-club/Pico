@@ -1,0 +1,263 @@
+.composer-box {
+  backdrop-filter: var(--pico-material-backdrop);
+  flex: 1 1 auto;
+  min-width: 170px;
+  padding: 10px 14px 8px 14px;
+  background: var(--pico-composer-box-fill);
+  border: 1px solid var(--pico-composer-box-border);
+  border-radius: 15px;
+  box-shadow: 0 6px 19px var(--pico-composer-box-shadow);
+  transition:
+    border 0.15s,
+    box-shadow 0.15s;
+}
+.composer-box:focus-within {
+  border-color: var(--pico-composer-box-focus-border);
+  box-shadow:
+    0 0 0 2px var(--pico-composer-box-focus-ring),
+    0 8px 22px var(--pico-composer-box-focus-shadow);
+}
+.composer-box textarea {
+  display: block;
+  width: 100%;
+  min-height: 1.65em;
+  max-height: calc(1.65em * 5 + 4px);
+  overflow-y: hidden;
+  resize: none;
+  padding: 2px 0;
+  color: var(--pico-composer-textarea-text);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font-size: var(--pico-composer-box-textarea-font-size);
+  line-height: var(--pico-composer-box-textarea-line-height);
+}
+.composer-box textarea::placeholder {
+  color: var(--pico-composer-textarea-placeholder);
+}
+.composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  padding-top: 6px;
+}
+.composer-footer-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  transform: translateX(3px);
+  max-width: 100%;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.composer-state-control,
+.interrupt-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--pico-composer-control-height, 32px);
+  min-height: var(--pico-composer-control-height, 32px);
+  gap: 7px;
+  padding: 0 10px;
+  color: var(--pico-composer-state-control-text);
+  background: var(--pico-composer-state-control-fill);
+  border: 1px solid var(--pico-composer-state-control-border);
+  border-radius: 9px;
+  font-size: var(--pico-composer-state-control-font-size);
+  font-weight: var(--pico-composer-state-control-font-weight);
+  white-space: nowrap;
+}
+.composer-state-control:not(:disabled),
+.interrupt-icon-button {
+  cursor: pointer;
+}
+.composer-state-control.state-running {
+  color: var(--pico-composer-state-control-running-text);
+  background: var(--pico-composer-state-control-running-fill);
+  border-color: var(--pico-composer-state-control-running-border);
+  box-shadow: inset 0 0 0 1px var(--pico-composer-state-control-running-shadow);
+}
+.composer-state-control.state-waiting_permission {
+  color: var(--pico-composer-state-control-waiting-text);
+  background: var(--pico-composer-state-control-waiting-fill);
+  border-color: var(--pico-composer-state-control-waiting-border);
+}
+.composer-state-control.state-pausing {
+  color: var(--pico-composer-state-control-pausing-text);
+  background: var(--pico-composer-state-control-pausing-fill);
+  border-color: var(--pico-composer-state-control-pausing-border);
+}
+.composer-state-control.state-paused {
+  color: var(--pico-composer-state-control-paused-text);
+  background: var(--pico-composer-state-control-paused-fill);
+  border-color: var(--pico-composer-state-control-paused-border);
+}
+.composer-state-control.state-model_error {
+  color: var(--pico-composer-state-control-model-error-text);
+  background: var(--pico-composer-state-control-model-error-fill);
+  border-color: var(--pico-composer-state-control-model-error-border);
+}
+.composer-state-control.state-idle .state-dot {
+  background: var(--pico-composer-state-control-idle-dot);
+}
+.composer-state-control .state-dot {
+  flex: 0 0 6px;
+  border-radius: 50%;
+}
+.composer-state-control:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.state-spinner {
+  animation: spin 0.9s linear infinite;
+}
+.interrupt-icon-button {
+  width: var(--pico-composer-control-height, 32px);
+  padding: 0;
+  color: var(--pico-composer-interrupt-button-text);
+  background: var(--pico-composer-interrupt-button-fill);
+  border-color: var(--pico-composer-interrupt-button-border);
+}
+.interrupt-icon-button:hover {
+  background: var(--pico-composer-interrupt-button-hover-fill);
+}
+.composer-plugin-action {
+  height: var(--pico-composer-control-height, 32px);
+  min-height: var(--pico-composer-control-height, 32px);
+  padding: 0 9px;
+  color: var(--pico-composer-plugin-action-text);
+  background: var(--pico-composer-plugin-action-fill);
+  border: 1px solid var(--pico-composer-plugin-action-border);
+  border-radius: 9px;
+  font-size: var(--pico-composer-plugin-action-font-size);
+  cursor: pointer;
+}
+.composer-plugin-action:hover:not(:disabled) {
+  background: var(--pico-composer-plugin-action-hover-fill);
+}
+.composer-plugin-action:disabled {
+  color: var(--pico-composer-plugin-action-disabled-text);
+  cursor: default;
+}
+.send-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: var(--pico-composer-control-height, 32px);
+  height: var(--pico-composer-control-height, 32px);
+  padding: 0;
+  color: var(--pico-composer-send-button-text);
+  background: var(--pico-composer-send-button-fill);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+.send-button:hover:not(:disabled) {
+  background: var(--pico-composer-send-button-hover-fill);
+}
+.send-button:disabled {
+  color: var(--pico-composer-send-button-disabled-text);
+  background: var(--pico-composer-send-button-disabled-fill);
+}
+.composer-caption {
+  display: block;
+  width: 100%;
+  margin: 7px 0 0;
+  color: var(--pico-composer-caption-text);
+  font-size: var(--pico-composer-caption-font-size);
+  text-align: center;
+}
+.composer-caption.composer-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: left;
+}
+.composer-caption span {
+  margin: 0 3px;
+  color: var(--pico-composer-caption-divider);
+}
+.composer-status-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin-left: auto;
+}
+.composer-meta .composer-context-usage {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  color: var(--pico-composer-context-usage-text);
+  background: var(--pico-composer-context-usage-fill);
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: help;
+}
+.composer-meta .composer-tps {
+  flex: 0 0 auto;
+  color: var(--pico-composer-tps-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: help;
+}
+.setup-caption {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.setup-caption:hover {
+  color: var(--pico-composer-setup-caption-hover-text);
+}
+.command-menu {
+  position: absolute;
+  z-index: 3;
+  right: 40px;
+  bottom: calc(100% - 3px);
+  left: 40px;
+  overflow: hidden;
+  padding: 5px;
+  background: var(--pico-composer-command-menu-fill);
+  border: 1px solid var(--pico-composer-command-menu-border);
+  border-radius: 12px;
+  box-shadow:
+    0 12px 30px var(--pico-composer-command-menu-shadow),
+    0 2px 6px var(--pico-composer-command-menu-shadow-soft);
+  animation: fade-in 140ms ease-out both;
+}
+.command-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 9px;
+  color: var(--pico-composer-command-menu-item-text);
+  background: var(--pico-composer-command-menu-item-fill);
+  border: 0;
+  border-radius: 7px;
+  text-align: left;
+  cursor: pointer;
+}
+.command-menu button:hover {
+  background: var(--pico-composer-command-menu-item-hover-fill);
+}
+.command-menu strong {
+  min-width: 75px;
+  color: var(--pico-composer-command-menu-name-text);
+  font-size: var(--pico-composer-command-menu-name-font-size);
+}
+.command-menu span {
+  overflow: hidden;
+  color: var(--pico-composer-command-menu-description-text);
+  font-size: var(--pico-composer-command-menu-description-font-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,12 @@
+.tool-card-heading,
+.tool-detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--pico-conversation-detail-label);
+  font-size: var(--pico-conversation-font-size-meta);
+  font-weight: var(--pico-conversation-font-weight-semibold);
+}
+.tool-has-error .tool-detail-heading {
+  color: var(--pico-conversation-error-text);
+}

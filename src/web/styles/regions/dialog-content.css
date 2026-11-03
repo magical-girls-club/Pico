@@ -1,0 +1,369 @@
+.chatgpt-account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--pico-dialog-chatgpt-account-card-surface);
+  border: 1px solid var(--pico-dialog-chatgpt-account-card-border);
+  border-radius: 12px;
+}
+.chatgpt-account-card strong {
+  color: var(--pico-dialog-chatgpt-account-card-text);
+  font-size: var(--pico-dialog-chatgpt-account-card-font-size);
+}
+.chatgpt-account-card p {
+  margin: 5px 0 0;
+  line-height: var(--pico-dialog-chatgpt-account-card-line-height);
+}
+.chatgpt-account-label {
+  color: var(--pico-dialog-chatgpt-account-label-text);
+  font-size: var(--pico-dialog-chatgpt-account-label-font-size);
+}
+.chatgpt-account-actions {
+  justify-content: flex-start;
+  margin-top: 0;
+}
+.executor-choice-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.remote-connections-section {
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 28px;
+  padding-top: 22px;
+}
+.remote-connections-section > div:first-child {
+  display: grid;
+  gap: 8px;
+}
+.remote-connections-section > div:first-child .form-intro {
+  max-width: 660px;
+  margin: 0;
+}
+.remote-connection-add-form {
+  gap: 14px;
+  margin-top: 4px;
+}
+.remote-executor-footnote {
+  max-width: 320px;
+  padding-top: 11px;
+  border-top: 1px solid var(--pico-dialog-remote-executor-footnote-border-top);
+  line-height: var(--pico-dialog-remote-executor-footnote-line-height);
+}
+.remote-connection-item {
+  display: grid;
+  gap: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--pico-dialog-remote-connection-item-surface);
+  padding: 0.75rem 0.9rem;
+}
+.remote-connection-item strong {
+  color: var(--ink);
+  font-size: var(--pico-dialog-remote-connection-item-font-size);
+}
+.remote-connection-item span,
+.remote-connection-item code {
+  color: var(--muted);
+  font-size: var(--pico-dialog-remote-connection-item-font-size-variant-2);
+  overflow-wrap: anywhere;
+}
+.remote-connection-item code {
+  font-family: var(--pico-font-code);
+}
+.thread-info-details {
+  display: grid;
+  gap: 11px;
+  padding: 13px 14px;
+  background: var(--pico-dialog-thread-info-details-surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.thread-info-history-entry {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--pico-dialog-thread-info-history-entry-surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.thread-info-history-entry > div {
+  display: grid;
+  gap: 5px;
+}
+.thread-info-history-entry strong {
+  color: var(--pico-dialog-thread-info-history-entry-text);
+  font-size: var(--pico-dialog-thread-info-history-entry-font-size);
+  font-weight: var(--pico-dialog-thread-info-history-entry-font-weight);
+}
+.thread-info-history-entry p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--pico-dialog-thread-info-history-entry-font-size-variant-2);
+  line-height: var(--pico-dialog-thread-info-history-entry-line-height);
+}
+.thread-info-history-entry .button {
+  justify-self: start;
+}
+.conversation-history-dialog {
+  gap: 13px;
+}
+.history-branch-tree {
+  display: grid;
+  gap: 9px;
+  max-height: min(54dvh, 430px);
+  overflow: auto;
+  padding: 1px 4px 1px 1px;
+}
+.history-branch-root {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  color: var(--pico-dialog-history-branch-root-text);
+  background: var(--pico-dialog-history-branch-root-surface);
+  border: 1px solid var(--pico-dialog-history-branch-root-border);
+  border-radius: 10px;
+  font-size: var(--pico-dialog-history-branch-root-font-size);
+}
+.history-branch-root span {
+  color: var(--pico-dialog-history-branch-root-text-variant-2);
+  font-size: var(--pico-dialog-history-branch-root-font-size-variant-2);
+}
+.history-branch-item {
+  display: grid;
+  gap: 8px;
+}
+.history-branch-children {
+  display: grid;
+  gap: 8px;
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--pico-dialog-history-branch-children-border-left);
+}
+.history-branch-node {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  color: var(--pico-dialog-history-branch-node-text);
+  background: var(--pico-dialog-history-branch-node-surface);
+  border: 1px solid var(--pico-dialog-history-branch-node-border);
+  border-radius: 10px;
+}
+.history-branch-node.is-on-active-path {
+  border-color: var(--pico-dialog-history-branch-node-is-on-active-path-border);
+}
+.history-branch-node.is-active {
+  background: var(--pico-dialog-history-branch-node-is-active-surface);
+  border-color: var(--pico-dialog-history-branch-node-is-active-border);
+}
+.history-branch-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.history-branch-heading strong {
+  color: var(--pico-dialog-history-branch-heading-text);
+  font-size: var(--pico-dialog-history-branch-heading-font-size);
+  font-weight: var(--pico-dialog-history-branch-heading-font-weight);
+}
+.history-branch-status {
+  flex: 0 0 auto;
+  color: var(--pico-dialog-history-branch-status-text);
+  font-size: var(--pico-dialog-history-branch-status-font-size);
+}
+.history-branch-status.is-active {
+  color: var(--pico-dialog-history-branch-status-is-active-text);
+  font-weight: var(--pico-dialog-history-branch-status-is-active-font-weight);
+}
+.history-branch-node p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--pico-dialog-history-branch-node-text-variant-2);
+  font-size: var(--pico-dialog-history-branch-node-font-size);
+  line-height: var(--pico-dialog-history-branch-node-line-height);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.history-branch-node time {
+  color: var(--pico-dialog-history-branch-node-text-variant-3);
+  font-size: var(--pico-dialog-history-branch-node-font-size-variant-2);
+}
+.history-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.thread-info-name-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.thread-info-name-field {
+  display: grid;
+  gap: 8px;
+}
+.modal .thread-info-name-row input {
+  height: 34px;
+  min-height: 34px;
+  min-width: 0;
+}
+.modal .thread-info-name-row .button {
+  height: 34px;
+  min-height: 34px;
+  white-space: nowrap;
+}
+.thread-info-secondary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.context-rewind-target {
+  max-height: 180px;
+  overflow: auto;
+  padding: 11px 12px;
+  color: var(--pico-dialog-context-rewind-target-text);
+  background: var(--pico-dialog-context-rewind-target-surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+.context-rewind-target > span {
+  color: var(--muted);
+  font-size: var(--pico-dialog-context-rewind-target-font-size);
+  font-weight: var(--pico-dialog-context-rewind-target-font-weight);
+}
+.context-rewind-target p {
+  margin: 7px 0 0;
+  font-size: var(--pico-dialog-context-rewind-target-font-size-variant-2);
+  line-height: var(--pico-dialog-context-rewind-target-line-height);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.thread-info-details > div {
+  display: grid;
+  gap: 4px;
+}
+.thread-info-details span {
+  color: var(--muted);
+  font-size: var(--pico-dialog-thread-info-details-font-size);
+}
+.thread-info-details strong,
+.thread-info-details code {
+  color: var(--pico-dialog-thread-info-details-text);
+  font-size: var(--pico-dialog-thread-info-details-font-size-variant-2);
+  font-weight: var(--pico-dialog-thread-info-details-font-weight);
+  overflow-wrap: anywhere;
+}
+.thread-info-details code {
+  font-family: var(--pico-font-code);
+}
+.project-workspace-fill {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.project-workspace-fill input {
+  min-width: 0;
+  flex: 1;
+}
+.remote-token-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.remote-token-form label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--pico-dialog-remote-token-form-text);
+  font-size: var(--pico-dialog-remote-token-form-font-size);
+  font-weight: var(--pico-dialog-remote-token-form-font-weight);
+}
+.remote-token-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 11px;
+  color: var(--pico-dialog-remote-token-form-text-variant-2);
+  background: var(--pico-dialog-remote-token-form-surface);
+  border: 1px solid var(--pico-dialog-remote-token-form-border);
+  border-radius: 9px;
+  font-size: var(--pico-dialog-remote-token-form-font-size-variant-2);
+  font-weight: var(--pico-dialog-remote-token-form-font-weight-variant-2);
+}
+.remote-token-form .field-note {
+  grid-column: 1 / -1;
+  line-height: var(--pico-dialog-remote-token-form-field-note-line-height);
+}
+.remote-connection-notice {
+  margin: 0;
+  color: var(--pico-dialog-remote-connection-notice-text);
+  font-size: var(--pico-dialog-remote-connection-notice-font-size);
+  line-height: var(--pico-dialog-remote-connection-notice-line-height);
+}
+.executor-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 150px;
+  padding: 13px;
+  color: var(--pico-dialog-executor-choice-text);
+  background: var(--pico-dialog-executor-choice-surface);
+  border: 1px solid var(--pico-dialog-executor-choice-border);
+  border-radius: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.executor-choice.chosen {
+  background: var(--pico-dialog-executor-choice-chosen-surface);
+  border-color: var(--pico-dialog-executor-choice-chosen-border);
+  box-shadow: inset 0 0 0 1px var(--pico-dialog-executor-choice-chosen-shadow);
+}
+.choice-icon {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  margin-bottom: 12px;
+  color: var(--pico-dialog-choice-icon-text);
+  background: var(--pico-dialog-choice-icon-surface);
+  border-radius: 9px;
+  font-size: var(--pico-dialog-choice-icon-font-size);
+}
+.executor-choice strong {
+  color: var(--pico-dialog-executor-choice-text-variant-2);
+  font-size: var(--pico-dialog-executor-choice-font-size);
+}
+.executor-choice small {
+  margin-top: 5px;
+  color: var(--pico-dialog-executor-choice-text-variant-3);
+  font-size: var(--pico-dialog-executor-choice-font-size-variant-2);
+  line-height: var(--pico-dialog-executor-choice-line-height);
+}
+.executor-choice i {
+  margin-top: auto;
+  padding-top: 10px;
+  color: var(--pico-dialog-executor-choice-text-variant-4);
+  font-size: var(--pico-dialog-executor-choice-font-size-variant-2);
+  font-style: var(--pico-dialog-executor-choice-font-style);
+}
+.plugin-load-notice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mobile-scrim {
+  display: none;
+}

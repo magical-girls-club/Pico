@@ -1,0 +1,12 @@
+/* Shared surface only: each popover owns its placement and contents. */
+.native-tools-popover,
+.plugin-toolbar-popover,
+.model-selection-more-menu {
+  backdrop-filter: var(--pico-material-backdrop);
+  background: var(--pico-control-popover-fill);
+  border: 1px solid var(--pico-control-popover-border);
+  border-radius: 14px;
+  box-shadow:
+    0 16px 38px var(--pico-control-popover-shadow),
+    0 3px 9px var(--pico-control-popover-shadow-soft);
+}

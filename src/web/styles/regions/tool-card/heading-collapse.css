@@ -1,0 +1,114 @@
+.tool-card .tool-card-heading {
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.tool-card.tool-card-collapsed {
+  padding-bottom: 12px;
+}
+
+.tool-card-heading-main {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+}
+
+.tool-card .tool-card-heading .tool-status {
+  margin-left: 0;
+}
+
+.tool-card-status-group {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.tool-card-status-group > .tool-status {
+  margin-left: 0 !important;
+}
+
+.tool-card-meta {
+  min-width: 0;
+  color: var(--pico-tool-meta);
+  font-size: var(--pico-tool-heading-meta-size);
+  font-weight: var(--pico-tool-heading-meta-weight);
+  white-space: nowrap;
+}
+
+.tool-card .tool-card-heading-controls > .tool-view-toggle {
+  margin-left: 0;
+}
+
+.tool-card-heading-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.tool-card-disclosure {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--pico-tool-control-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tool-card-disclosure:hover {
+  color: var(--pico-tool-control-active);
+  background: var(--pico-tool-control-surface);
+}
+
+.tool-card-disclosure svg {
+  transition: transform 0.15s ease;
+}
+
+.tool-card-disclosure svg.is-expanded {
+  transform: rotate(90deg);
+}
+
+.tool-card-collapsed-summary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  color: var(--pico-tool-summary-muted);
+  font-size: var(--pico-tool-collapsed-summary-size);
+  line-height: var(--pico-tool-collapsed-summary-line-height);
+}
+
+.tool-card-summary-text,
+.tool-card-summary-error {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tool-card-summary-text {
+  flex: 1 1 auto;
+}
+
+.tool-card-summary-error {
+  flex: 0 1 auto;
+  color: var(--pico-tool-summary-error);
+}
+
+.tool-card-collapsed-summary.has-error .tool-card-summary-text {
+  color: var(--pico-tool-error-text);
+}
