@@ -16,6 +16,8 @@ npm start
 
 默认只监听 `127.0.0.1:4173`。通过 `PICO_DATA_DIRECTORY` 指定新版状态目录，默认是 `data/runtime/`；Podman 镜像和容器默认存放在该目录下的 `podman/`，可用 `PICO_PODMAN_ROOT` 覆盖。用户选择的工作目录仍按其绑定路径保存。绑定非回环地址时必须设置至少 32 字节的 `PICO_ACCESS_TOKEN`；浏览器登录后使用 HttpOnly 会话。不要将令牌写入仓库。
 
+WebUI 支持 HTTP 访问，包括插件设置页、UUID 生成、报告复制和模型草稿摘要校验，不要求浏览器提供安全上下文专用的 API。在不可信网络上仍建议使用 HTTPS，保护传输中的登录凭据和工作区数据。
+
 首次进入后配置 Provider 和模型，再创建 Chat、Host、Container 或 Remote Thread：
 
 - Chat 只使用 Runtime 工具，不创建工作区或启动 Agent。

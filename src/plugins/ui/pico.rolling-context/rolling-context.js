@@ -29,7 +29,7 @@
   async function act(action, segmentId) {
     if (!context.thread?.id || pending) return;
     pending = true; error = ''; draw();
-    try { const result = await api(`/api/plugins/${pluginId}/action`, { method: 'POST', body: JSON.stringify({ threadId: context.thread.id, action, ...(segmentId ? { segmentId } : {}), ...(action === 'retry-summary' ? { commandId: crypto.randomUUID() } : {}) }) }); if (result?.segments) segments = result.segments; else await refresh(); }
+    try { const result = await api(`/api/plugins/${pluginId}/action`, { method: 'POST', body: JSON.stringify({ threadId: context.thread.id, action, ...(segmentId ? { segmentId } : {}), ...(action === 'retry-summary' ? { commandId: window.picoPluginUiBridge.createSecureUuid() } : {}) }) }); if (result?.segments) segments = result.segments; else await refresh(); }
     catch (failure) { error = failure.message || String(failure); }
     finally { pending = false; draw(); }
   }

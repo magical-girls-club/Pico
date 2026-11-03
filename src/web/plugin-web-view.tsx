@@ -4,6 +4,7 @@ import type { PublicSettings } from '../compat/web-dto.js';
 import { PluginUiTreeView } from './plugin-ui-tree.js';
 import { pluginUiPopoverPathIncludesOwner } from './plugin-ui-popover.js';
 import { clampPluginPopoverWidth } from './plugin-ui-sizing.js';
+import { createSecureUuid } from './crypto-helpers.js';
 import {
   validatePluginAuthPopupCallback,
   validatePluginAuthPopupNavigation,
@@ -362,12 +363,17 @@ export function PluginWebView(props: PluginWebViewProps): ReactElement {
       let popupLeaseId: string | undefined;
       if (externalAuth) {
         if (!current.current.externalAuthOrigins?.length) return;
+        try {
+          popupLeaseId = createSecureUuid();
+        } catch {
+          current.current.onError('This browser cannot generate a secure authentication identifier.');
+          return;
+        }
         const popup = window.open('about:blank', '_blank', 'popup,width=520,height=720');
         if (!popup) {
           current.current.onError('Allow pop-up windows for this plugin to continue.');
           return;
         }
-        popupLeaseId = window.crypto.randomUUID();
         const latest = current.current;
         const expiresAt = Date.now() + 120_000;
         const portCloseListener = (): void => {

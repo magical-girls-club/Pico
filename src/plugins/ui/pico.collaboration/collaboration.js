@@ -73,7 +73,7 @@
       if (verb === 'state') await api(`${apiRoot}/threads/state`, { method: 'POST', body: JSON.stringify({ parentThreadId: context.thread.id, childThreadId: childId, action: stateAction }) });
       else {
         const message = (messages.get(childId) ?? '').trim(); if (!message) return;
-        await api(`${apiRoot}/threads/message`, { method: 'POST', body: JSON.stringify({ parentThreadId: context.thread.id, childThreadId: childId, message, operationId: crypto.randomUUID() }) });
+        await api(`${apiRoot}/threads/message`, { method: 'POST', body: JSON.stringify({ parentThreadId: context.thread.id, childThreadId: childId, message, operationId: window.picoPluginUiBridge.createSecureUuid() }) });
         messages.set(childId, '');
       }
       await refresh();

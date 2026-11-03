@@ -1,4 +1,5 @@
 import { isUtf16Boundary } from './notification-cursor.js';
+import { sha256Hex } from './crypto-helpers.js';
 export interface ModelTextChunk { start:string; end:string; text:string; digest:{algorithm:'sha256';value:string}; invocationId?:string; attemptId?:string; streamId?:string; unit?:'utf16'; }
 export type ModelDraftReply={kind:'chunks';invocationId?:string;attemptId?:string;streamId:string;unit:'utf16';chunks:ModelTextChunk[];nextOffset:string;complete:boolean}|{kind:'gap';streamId:string;unit:'utf16';availableFrom:string;availableEnd:string}|{kind:'unavailable';reasonCode:string};
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -14,9 +15,7 @@ export function decodeModelDraftReply(value:unknown):ModelDraftReply|null {
 export async function verifyModelTextChunk(chunk:ModelTextChunk):Promise<boolean> {
  const start=Number(chunk.start),end=Number(chunk.end);
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=end||end-start!==chunk.text.length)return false;
- const bytes=new TextEncoder().encode(chunk.text);
- const result=await crypto.subtle.digest('SHA-256',bytes);
- const hex=Array.from(new Uint8Array(result),byte=>byte.toString(16).padStart(2,'0')).join('');
+ const hex=await sha256Hex(chunk.text);
  return chunk.digest.algorithm==='sha256'&&chunk.digest.value.toLowerCase()===hex;
 }
 export function validResumeOffset(text:string,offset:number):boolean { return isUtf16Boundary(text,offset); }
