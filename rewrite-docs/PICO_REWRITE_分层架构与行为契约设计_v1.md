@@ -166,6 +166,14 @@ projection 改为对不可变 ContextReadView 的纯转换；需要持久更改�
 
 本部分审阅点：确认模块所有者、平台边界和不可绕过的核心服务。与旧插件任意 invoke 短路相比，受控副作用路径将增加强制门。
 
+### 2.5 模块交换与共享数据
+
+字段、公开端口、生产者/消费者、错误和演进规则集中于配套[模块交换与共享数据契约](PICO_CONTRACTS_模块交换与共享数据契约_v1.md)。本文定义业务语义，配套契约定义跨边界承载；变更公共保证时两者同步修订，私有实现变化不扩大全局类型。
+
+共享层只包含身份、来源/版本证据、引用和交换应答等最小词汇，不共享整份 Thread、Execution、数据库行或 SDK 对象。ContextReadView、ModelPrompt、ToolOutcome、Executor wire 和 Web DTO 分别由各模块拥有，通过显式 adapter 连接。命令的 committed/accepted/rejected 与网络未确认分开；计数器按确定单位和作用域编码，不能混用事件 cursor、业务 revision 与草稿 offset。
+
+恢复后的写请求和游标绑定其持久状态实例身份，不能只凭相同 revision/seq 数字接纳旧实例请求。协议/公开 schema 版本独立于代码版本和私有存储 schemaVersion，新增工具/插件字段不自动扩大 Core 共享类型。配套契约包含逐模块变更影响矩阵与实施验收要求。
+
 ## 3 持久数据和事务
 
 ### 3.1 四种数据寿命
@@ -498,6 +506,8 @@ GET/query 始终无副作用。任何连接探测、状态轮询或日志查询�
 6. ACK 后大结果可在无其他业务引用时回收；去重凭证按 7.6 回收。未 ACK 结果受存储保护，但 ACK 等待本身不继续保持 Agent 或容器运行。
 
 通用工具不能保证物理 exactly-once：工具副作用完成到结果落盘之间仍可能崩溃；不能恢复未落盘字节或保证外部副作用回滚。保留最后 durable offset、streamComplete 和 effectCertainty，不补造输出。
+
+执行接纳冻结等待启动和实际运行的两个有限预算，字段定义见配套契约 C07。尚未启动时超过等待预算，只能与启动 claim 原子竞争，仍 pending 则记录未启动失败并释放租约；已 running 则按运行/取消契约结算。跨 Agent 重启恢复原截止证据，不重置等待预算；无法证明尚有有效等待时间时，只终结确认未启动的记录。它不因离线或重连无限续期，也不把过期身份变成可自动重做。
 
 ### 7.5 未知提交和恢复
 
@@ -951,7 +961,7 @@ Web 层只保留三个逻辑写入者：Session owner 写当前 Thread 的快照
 
 ### 12.4 快照和事件同步
 
-以下为重写协议目标；当前旧接口/事件不提供完整保证。每个查询快照在同一读取边界返回展示数据、该数据所用领域 revisions、当前 branch 和 notification eventCursor。eventCursor 是持久通知顺序，不等于 Canonical record seq；领域 revision 用于相应业务写入的冲突检查，不能相互替代。
+以下为重写协议目标；当前旧接口/事件不提供完整保证。每个查询快照在同一读取边界返回展示数据、该数据所用领域 revisions、当前 branch 和 notification eventCursor。eventCursor 绑定 journalId 与通知 sequence；日志重置/状态恢复更换 journalId，旧 cursor 统一 resync。它不等于 Canonical record seq，领域 revision 也只用于对应 owner 的写入冲突；具体编码和状态实例范围见配套契约。
 
 客户端只使用一条同步路径：先取得快照和 cursor，再从该 cursor 订阅有限 NotificationJournal；服务端按序补放 cursor 之后的通知，发出 live 水位后进入实时推送。Outbox 到 NotificationJournal 的提交边界、连续水位和回收条件见第 3 部分；Journal 保留窗口和上限见第 10 部分。Journal 是事件补放数据，不是第二份业务状态，也不因客户端在线与否阻止 Outbox 回收。
 
@@ -1010,7 +1020,7 @@ Web-only 发布只切换 Web 资源，不重启 Runtime。插件 UI 发布按插
 | 工作区和独立卷 | 验证真实 owner、路径、文件计数/摘要与冲突；保持用户内容和容器可写层 |
 | 浏览器本地偏好 | 保留原存储 key 和读逻辑，包含主题、背景和 composer 草稿 |
 
-新 Agent 不兼容 v2 时沿用现有不兼容提示和手动升级；不为“无感”保留永久双协议执行内核。新协议启用回执回收前，旧提交路径必须关闭或迁移；不能让旧客户端绕过到期拒绝。多台 Remote Host 可以分别迁移，未升级连接明确不可新执行而仍可诊断。Web 发布同时演练第 12.7 节的旧客户端握手、拒绝不兼容命令、懒加载、过期与保留草稿刷新，不能先清旧资源再发现旧页面无法恢复。
+新 Agent 不兼容 v2 时沿用现有不兼容提示和手动升级；不为“无感”保留永久双协议执行内核。新协议启用回执回收前，旧提交路径必须关闭或迁移；不能让旧客户端绕过新接纳水位和身份校验。多台 Remote Host 可以分别迁移，未升级连接明确不可新执行而仍可诊断。Web 发布同时演练第 12.7 节的旧客户端握手、拒绝不兼容命令、懒加载、过期与保留草稿刷新，不能先清旧资源再发现旧页面无法恢复。
 
 迁移回滚核对受影响数据、Agent 回执权威和组件工件的依赖集合，不只回滚 JS bundle，也不要求无关组件同时回滚。Agent 账本恢复创建新的 recoveryEpoch；Runtime 数据恢复关闭旧 producer 代的新接纳，按第 7.6 节解决旧 intent。Web、Runtime、插件 UI 和 Agent 独立版本协商，Web-only 发布不隐式恢复或重启 Agent。恢复工件持有明确保护引用，完成后才解除；迁移不自动删除旧库和唯一文件源。
 
@@ -1049,7 +1059,7 @@ Web-only 发布只切换 Web 资源，不重启 Runtime。插件 UI 发布按插
 | A14 | 多 Runtime/Thread/插件共享环境，旧租约释放延迟、Runtime 退出 | 同一租约规则；不撤销别人的引用，工具在本地续租，终态未 ACK 仅保护存储 |
 | A15 | idle/wake/start 和 draining 同时到达 | fence 有单一胜者，新工具拒绝可重试，不丢任务 |
 | A16 | Runtime 退出而外部工具继续；终态未 ACK 后环境停止 | 本地执行租约保持任务，启动先恢复来源；有界结果恢复可唤醒原环境并交接，不重跑工具 |
-| A17 | 长任务、取消不响应、离线未 ACK | 有 deadline/容量和 intervention_required，不无限增长或静默删除 |
+| A17 | 接纳后长期 pending、启动与等待到期竞争、长任务、取消不响应、离线未 ACK | 未启动期限只终结仍 pending；有 deadline/容量和 intervention_required，不无限保活、增长或静默删除 |
 | A18 | update/restart/attach 与活动工作竞态 | 忙碌拒绝，journal 恢复，工作目录/ledger 不丢 |
 | A19 | 固定工作集上反复模型请求 | 热路径只读当前态，不按全历史长度线性重建 |
 | A20 | 用户/Child/QQ 消息穿插工具批次和摘要 | inbox 水位、闭合结构、消息顺序和后缀全部正确 |
@@ -1094,7 +1104,7 @@ Web-only 发布只切换 Web 资源，不重启 Runtime。插件 UI 发布按插
 | --- | --- | --- |
 | Runtime 启动入口 | start-runtime.sh 可给一个非空 bind address；服务读取 PICO_HOST/PICO_PORT、DB、插件目录和生产模式配置 | 先校验配置/路径/端口/认证，再取得 DB owner、迁移与恢复状态、注册依赖，最后开放就绪；失败逆序释放已经取得的句柄，不遗留监听器或后台任务 |
 | 服务组装 | server.ts 当前组装 Store、Cookie sessions、Runtime、HTTP/WS、开发 Vite 或生产静态资源 | 新入口只负责组装；配置对象一次解析后注入 owner，模块不自行多次读取可漂移环境变量；health 区分 liveness、readiness 和 draining，启动失败不伪报 ready |
-| Agent 启动入口 | start-executor.sh 与 agent.ts 使用同一 Agent bundle；host/port/token、workspaceRoot、filesystemMode、ledgerPath、版本、supervised 和 idle 配置 | host/scoped、直接启动/受管启动明确协商；无效 mode/端口/期限拒绝，不把拼写错误默认为另一种环境；恢复 ledger 和 authority 后才接单，update/idle/signal 全走同一关闭状态机 |
+| Agent 启动入口 | start-executor.sh 与 agent.ts 使用同一 Agent bundle；host/port/token、workspaceRoot、filesystemMode、ledgerPath、版本、supervised 和 idle 配置 | 明确协商环境能力，拒绝无效配置；先恢复 ledger/authority、核对进程并重建 execution 来源，再允许接单和 idle 判断；update/idle/signal 共用关闭规则 |
 | 兼容配置导入 | PICO_MODEL_BASE_URL/API_KEY/MODEL、旧偏好和 disabled 插件配置 | 只在明确的初始化/一次迁移端口读取，建立真实 Provider/Selection/Plugin 状态；已持久选择不会在每次启动被环境默认覆盖。公开诊断只显示配置来源和掩码，不导出秘密 |
 | 数据与凭据路径 | PICO_DB_PATH、独立 OAuth 路径和 Agent ledger 路径；用户自选 plugin directory | 规范化后冻结，验证可写/锁和 owner；外部插件目录不得默认为被内置部署器覆盖。OAuth 路径默认值和现有数据位置通过迁移兼容，不能因更换 cwd 丢账户 |
 | 主构建 | TypeScript Runtime、通用 Executor bundle、主 WebUI；Node 内置/外部模块和版本约束 | 产物 manifest 记录源内容摘要、协议/schema、依赖锁和 bundle digest；构建不接触在线 DB，不自动发布或启动容器。开发按需打包缓存有大小、失败重试和临时文件清理 |
@@ -1308,6 +1318,7 @@ Web-only 发布只切换 Web 资源，不重启 Runtime。插件 UI 发布按插
 | 发布资源 | 当前与前一成功版受保护；额外最多 3 版，全部成功版合计 256 MiB；退役版兼容最长 7 天 | 承诺兼容期间整版保留，预算不足阻止新发布；解除引用后整版回收 |
 | 环境管理命令等待 | 最多 30 秒 | busy，不隐式 Interrupt；操作/回滚引用按 journal 处理 |
 | 工具运行期限 | handler 显式声明；未声明时建议 10 分钟 | 超期请求取消，不把未确认退出伪装成终态 |
+| 已接纳工作等待启动 | 建议 10 分钟，可由能力允许的明确策略调整 | 接纳时冻结，不靠心跳延长；到期与启动 claim 原子竞争，未启动失败回执不可自动重做 |
 | 终态未 ACK 告警 | 24 小时 | 告警且限制新接纳，不删结果；不续运行租约 |
 | 容器/可写层/工作卷 | 不自动删除 | 空闲只停止；业务删除另行授权 |
 | 上下文窗口/自动 compact 阈值 | 272000/256000 | 配置默认不等于模型能力，按当前输入身份计量 |
