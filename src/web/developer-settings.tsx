@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PluginUiDiagnostic } from './plugin-ui-diagnostics.js';
 import { getPluginUiDiagnostics, subscribePluginUiDiagnostics } from './plugin-ui-diagnostics.js';
 
@@ -26,6 +26,7 @@ type BrowserSnapshot = {
   messageChannel: boolean;
   resizeObserver: boolean;
   randomUUID: boolean;
+  randomValues: boolean;
 };
 
 function browserSnapshot(): BrowserSnapshot {
@@ -39,7 +40,8 @@ function browserSnapshot(): BrowserSnapshot {
     pixelRatio: window.devicePixelRatio || 1,
     messageChannel: typeof MessageChannel === 'function',
     resizeObserver: typeof ResizeObserver === 'function',
-    randomUUID: typeof crypto.randomUUID === 'function',
+    randomUUID: typeof globalThis.crypto?.randomUUID === 'function',
+    randomValues: typeof globalThis.crypto?.getRandomValues === 'function',
   };
 }
 
@@ -105,27 +107,36 @@ function makeDiagnosticReport(
   );
 }
 
-async function copyText(text: string): Promise<boolean> {
+function copyFromTextarea(textarea: HTMLTextAreaElement): boolean {
+  const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.append(textarea);
+    textarea.focus({ preventScroll: true });
     textarea.select();
-    const copied = document.execCommand('copy');
-    textarea.remove();
-    return copied;
+    textarea.setSelectionRange(0, textarea.value.length);
+    return typeof document.execCommand === 'function' && document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    if (previousFocus?.isConnected && previousFocus !== textarea) previousFocus.focus({ preventScroll: true });
   }
+}
+
+async function copyText(text: string, fallbackTextarea: HTMLTextAreaElement | null): Promise<boolean> {
+  if (typeof navigator.clipboard?.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Browsers can expose the Clipboard API while denying writes for this origin.
+    }
+  }
+  return fallbackTextarea ? copyFromTextarea(fallbackTextarea) : false;
 }
 
 export function DeveloperSettings({ plugins, catalog, pluginErrors }: DeveloperSettingsProps) {
   const [browser, setBrowser] = useState(browserSnapshot);
   const [copyStatus, setCopyStatus] = useState('');
+  const reportTextareaRef = useRef<HTMLTextAreaElement>(null);
   const pluginUis = useSyncExternalStore(subscribePluginUiDiagnostics, getPluginUiDiagnostics, getPluginUiDiagnostics);
 
   useEffect(() => {
@@ -158,7 +169,7 @@ export function DeveloperSettings({ plugins, catalog, pluginErrors }: DeveloperS
   const report = makeDiagnosticReport(browser, plugins, catalog, pluginUis);
 
   const copyReport = async (): Promise<void> => {
-    const copied = await copyText(report);
+    const copied = await copyText(report, reportTextareaRef.current);
     setCopyStatus(copied ? 'Diagnostics copied.' : 'Copy was blocked. Select the text below to copy it.');
   };
 
@@ -179,7 +190,7 @@ export function DeveloperSettings({ plugins, catalog, pluginErrors }: DeveloperS
           </div>
           <div>
             <dt>Secure context</dt>
-            <dd className={!browser.secureContext ? 'is-warning' : ''}>{browser.secureContext ? 'Yes' : 'No'}</dd>
+            <dd>{browser.secureContext ? 'Yes' : 'No · HTTP supported'}</dd>
           </div>
           <div>
             <dt>Platform / language</dt>
@@ -202,16 +213,21 @@ export function DeveloperSettings({ plugins, catalog, pluginErrors }: DeveloperS
             <dd>{browser.resizeObserver ? 'Available' : 'Unavailable'}</dd>
           </div>
           <div>
-            <dt>crypto.randomUUID</dt>
-            <dd className={!browser.randomUUID ? 'is-warning' : ''}>
+            <dt>Native crypto.randomUUID</dt>
+            <dd>
               {browser.randomUUID ? 'Available' : 'Unavailable'}
             </dd>
+          </div>
+          <div>
+            <dt>crypto.getRandomValues</dt>
+            <dd>{browser.randomValues ? 'Available' : 'Unavailable'}</dd>
           </div>
         </dl>
         <p className="developer-user-agent">{browser.userAgent}</p>
         {!browser.secureContext ? (
-          <p className="developer-diagnostic-warning">
-            This page is not in a secure context. Some browser APIs, including crypto.randomUUID, may be unavailable.
+          <p className="developer-user-agent">
+            Pico supports HTTP, including identifier generation, report copying, and model draft verification.
+            Use HTTPS on untrusted networks to protect credentials and workspace data in transit.
           </p>
         ) : null}
       </section>
@@ -320,6 +336,7 @@ export function DeveloperSettings({ plugins, catalog, pluginErrors }: DeveloperS
           </p>
         ) : null}
         <textarea
+          ref={reportTextareaRef}
           className="developer-report-output"
           readOnly
           value={report}
