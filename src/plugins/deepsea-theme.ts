@@ -1097,7 +1097,6 @@ export class DeepseaThemePlugin {
           label: theme.label,
           description: "Deepsea Liquid Glass appearance.",
           placement: "theme-settings",
-          page: { id: "deepsea-theme", group: "Appearance" },
         },
       ],
     },

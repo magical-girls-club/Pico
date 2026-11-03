@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
@@ -24,6 +24,78 @@ describe.skipIf(!enabled)("real application HTTP contract", () => {
     }
     if (directory) await rm(directory, { recursive: true, force: true });
     directory = undefined;
+  });
+
+  it("serves sandbox script requests without cookies while protecting documents, data and APIs", async () => {
+    directory = await mkdtemp(join(tmpdir(), "pico-sandbox-assets-"));
+    const plugins = join(directory, "plugins");
+    const root = join(plugins, "ui/pico.qq-adapter");
+    const outside = join(directory, "outside");
+    await mkdir(root, { recursive: true });
+    await mkdir(outside);
+    await mkdir(join(root, ".private"));
+    await writeFile(join(root, "index.html"), '<script src="./qq-adapter.js"></script>');
+    await writeFile(join(root, "qq-adapter.js"), "window.pluginLoaded = true;");
+    await writeFile(join(root, "chunk.mjs"), "export const ready = true;");
+    await writeFile(join(root, "settings.json"), '{"private":true}');
+    await writeFile(join(root, "image.svg"), "<svg></svg>");
+    await writeFile(join(root, ".hidden.js"), "hidden");
+    await writeFile(join(root, ".private/code.js"), "hidden");
+    await writeFile(join(outside, "index.html"), "outside");
+    await writeFile(join(outside, "code.js"), "outside");
+    await symlink(join(outside, "code.js"), join(root, "escape.js"));
+    await symlink(join(root, "settings.json"), join(root, "data.js"));
+    await symlink(outside, join(plugins, "ui/pico.usage"));
+    server = await startServer({
+      dataDirectory: join(directory, "state"),
+      pluginDirectory: plugins,
+      host: "127.0.0.1",
+      port: 0,
+      accessToken: "0123456789abcdef0123456789abcdef",
+    });
+    const base = `http://127.0.0.1:${server.port}`;
+    const asset = "/_pico/plugin-ui/pico.qq-adapter/webui/";
+    for (const name of ["qq-adapter.js", "chunk.mjs"]) {
+      const response = await fetch(base + asset + name, { headers: { origin: "null" } });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain("text/javascript");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      expect(response.headers.has("access-control-allow-credentials")).toBe(false);
+      expect(await response.text()).toContain("true");
+    }
+    const head = await fetch(base + asset + "qq-adapter.js", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    for (const name of ["index.html", "settings.json", "image.svg"]) {
+      const response = await fetch(base + asset + name);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: "AUTH_REQUIRED" });
+    }
+    expect((await fetch(base + asset + "missing.html")).status).toBe(403);
+    expect((await fetch(base + "/_pico/plugin-ui/not-registered/webui/index.html")).status).toBe(403);
+    expect((await fetch(base + asset + "data.js")).status).toBe(403);
+    expect((await fetch(base + "/api/projects")).status).toBe(401);
+    expect((await fetch(base + "/_pico/plugin-ui/not-registered/webui/code.js")).status).toBe(404);
+    for (const path of [
+      asset + ".hidden.js",
+      asset + ".private/code.js",
+      asset + "escape.js",
+      "/_pico/plugin-ui/pico.usage/webui/code.js",
+    ]) {
+      expect((await fetch(base + path)).status).toBe(403);
+    }
+    const login = await fetch(base + "/api/auth/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: "0123456789abcdef0123456789abcdef" }),
+    });
+    expect(login.status).toBe(200);
+    const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+    const document = await fetch(base + asset + "index.html", { headers: { cookie } });
+    expect(document.status).toBe(200);
+    expect(await document.text()).toContain("qq-adapter.js");
+    expect((await fetch(base + "/api/projects", { headers: { cookie } })).status).toBe(200);
   });
 
   it("serves authenticated business routes from a fresh temporary application", async () => {

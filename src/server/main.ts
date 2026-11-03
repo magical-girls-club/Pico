@@ -4,7 +4,7 @@ import express, {
   type NextFunction,
 } from "express";
 import { createServer } from "node:http";
-import { dirname, relative, resolve, isAbsolute, join } from "node:path";
+import { dirname, relative, resolve, isAbsolute, join, extname } from "node:path";
 import { existsSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -23,6 +23,7 @@ export interface ServerOptions extends ApplicationOptions {
   webDirectory?: string;
   pluginDirectory?: string;
 }
+const pluginUiScriptExtensions = new Set([".js", ".mjs"]);
 export async function startServer(options: ServerOptions = {}) {
   const host = options.host ?? "127.0.0.1";
   if (!["127.0.0.1", "localhost", "::1"].includes(host) && !options.accessToken)
@@ -109,12 +110,14 @@ export async function startServer(options: ServerOptions = {}) {
     "/_pico/plugin-ui/:pluginId/:entryId/{*asset}",
     async (req, res, next) => {
       try {
-        if (!application.auth.actor(req.headers.cookie))
-          throw new DomainError(
-            "forbidden",
-            "AUTH_REQUIRED",
-            "Pico access token required.",
-          );
+        const segment = req.params.asset;
+        const requested = Array.isArray(segment)
+          ? segment.join("/")
+          : (segment ?? "index.html");
+        const scriptRequested = pluginUiScriptExtensions.has(extname(requested));
+        const authenticated = Boolean(application.auth.actor(req.headers.cookie));
+        if (!scriptRequested && !authenticated)
+          throw new DomainError("forbidden", "AUTH_REQUIRED", "Pico access token required.");
         const entry = application.plugins
           .uiCatalog()
           .entries.find(
@@ -129,11 +132,17 @@ export async function startServer(options: ServerOptions = {}) {
             "Plugin UI entry not found.",
           );
         const entryFile = resolve(pluginBase, entry.rootRelativePath),
-          root = await realpath(dirname(entryFile));
-        const segment = req.params.asset;
-        const requested = Array.isArray(segment)
-          ? segment.join("/")
-          : (segment ?? "index.html");
+          root = await realpath(dirname(entryFile)),
+          base = await realpath(pluginBase),
+          rootRelative = relative(base, root);
+        if (
+          isAbsolute(rootRelative) ||
+          rootRelative === ".." ||
+          rootRelative.startsWith("../")
+        )
+          throw new DomainError("forbidden", "plugin.ui_path", "Plugin UI root is outside its package directory.");
+        if (requested.split(/[\\/]/).some((part) => part.startsWith(".")))
+          throw new DomainError("forbidden", "plugin.ui_path", "Hidden plugin UI paths are not available.");
         const target = await realpath(
           resolve(root, requested === "index.html" ? entryFile : requested),
         );
@@ -142,6 +151,7 @@ export async function startServer(options: ServerOptions = {}) {
           isAbsolute(rel) ||
           rel === ".." ||
           rel.startsWith("../") ||
+          rel.split(/[\\/]/).some((part) => part.startsWith(".")) ||
           !(await stat(target)).isFile()
         )
           throw new DomainError(
@@ -149,9 +159,19 @@ export async function startServer(options: ServerOptions = {}) {
             "plugin.ui_path",
             "Plugin UI path is outside its asset root.",
           );
+        // Opaque sandbox frames do not reliably send SameSite session cookies for
+        // subresources (notably in Firefox). Packaged UI scripts are public code,
+        // like the main client bundle; documents, other files and APIs stay gated.
+        const publicScript = scriptRequested && pluginUiScriptExtensions.has(extname(target));
+        if (!publicScript && !authenticated)
+          throw new DomainError("forbidden", "AUTH_REQUIRED", "Pico access token required.");
         res.setHeader("cache-control", "no-cache");
         res.setHeader("x-content-type-options", "nosniff");
-        res.sendFile(target, { dotfiles: "allow" });
+        if (publicScript) {
+          res.type("text/javascript");
+          res.setHeader("access-control-allow-origin", "*");
+        }
+        res.sendFile(target, { dotfiles: "deny" });
       } catch (error) {
         next(error);
       }
