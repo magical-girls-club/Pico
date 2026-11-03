@@ -1,6 +1,6 @@
 # Executor release operations (new data format)
 
-This procedure applies to the rewritten Agent only. Runtime state defaults to `data/runtime`; its managed Agent releases are stored under `data/runtime/agents/<environmentId>/`. The private legacy snapshot at `data/archive/legacy-20261103T040538Z/` is not a release input.
+This procedure applies to the rewritten Agent only. Runtime state defaults to `data/runtime`; its managed Agent releases are stored under `data/runtime/agents/<environmentId>/`. The private legacy snapshot at `archive/legacy-20261103T040538Z/` is not a release input.
 
 ## Build a release
 

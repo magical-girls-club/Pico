@@ -2,7 +2,7 @@
 
 `rewrite-11-03` 分支包含新的 Runtime、Context、通用 Executor、环境管理、插件和 Web 服务。WebUI 使用原有布局、样式与主题资源；数据交换通过新的公开契约适配。
 
-旧受管源码、旧构建工件和部署状态归档在 [本地私有归档](data/archive/legacy-20261103T040538Z/)，`data/` 整体由 Git 忽略。新版运行数据默认写入 `data/runtime/`，不读取、迁移或兼容旧数据库。本分支未替换生产服务，旧 Runtime 已按要求停止。
+旧代码和历史设计文档可在本地 `main` 分支查看；文档中的 `main:<path>` 可用 `git show main:<path>` 查看。旧运行数据和需要保留的部署状态位于[本地私有归档](archive/legacy-20261103T040538Z/)。`archive/` 和 `data/` 均由 Git 忽略。新版运行数据默认写入 `data/runtime/`，不读取、迁移或兼容旧数据库。本分支未替换生产服务，旧 Runtime 已按要求停止。
 
 ## 本地运行
 
@@ -41,7 +41,7 @@ PICO_EXECUTOR_HTTP_TESTS=1 PICO_SERVER_HTTP_TESTS=1 PICO_INTEGRATION_SUBPROCESS_
 
 - `docs/` 集中存放分层设计、数据契约、运维、验收和 WebUI 组件清单。
 - `data/runtime/` 是新版默认状态根；Pico 管理的 Podman 镜像与容器使用 `data/runtime/podman/`。现存共享 Podman 存储不迁移；用户工作目录仍由绑定配置决定。
-- `data/archive/legacy-20261103T040538Z/` 保存被 Git 忽略的旧源码、旧数据快照和旧构建工件；新版不读取它们。
+- `archive/legacy-20261103T040538Z/` 保存旧数据快照和需要审计/恢复的本地状态；重复源码、文档和可重建构建产物已从归档移除。新版不读取这个旧格式快照。
 - `dist/` 是 `npm run build` 生成的编译输出，`npm start` 和镜像构建会读取它；可从源码再生成，所以不作为持久数据归档。
 - `.aws/` 是当前工作环境提供的空挂载点，Pico 源码没有引用；它不存放项目数据。
 - 插件源码位于 `src/plugins/`，Executor 内核和内置工具位于 `src/executor/`。一个插件包可用同一 manifest 声明多个入口，不需要独立 `executor-plugins/` 目录；第三方 Executor 入口当前尚未接入加载器。

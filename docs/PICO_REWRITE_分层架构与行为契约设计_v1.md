@@ -1,6 +1,6 @@
 # Pico 重写分层架构与行为契约设计
 
-> 2026-11-03 实施范围更新：用户已要求停止旧 Runtime，并归档现有数据。新实现采用全新数据格式，不提供旧数据库迁移或旧数据读取兼容；文中旧数据迁移/旧 Agent 兼容发布的要求不再属于本轮验收。新格式自身的重启恢复、版本契约、可靠结果交接与资源边界仍然必须实现。目录现已统一：活跃设计、契约、运维和验收文档位于 `docs/`；旧受管源码和旧构建工件在 `data/archive/legacy-20261103T040538Z/`。新版状态根默认是 `data/runtime/`，不读取或兼容归档中的旧数据库。
+> 2026-11-03 实施范围更新：用户已要求停止旧 Runtime，并归档现有数据。新实现采用全新数据格式，不提供旧数据库迁移或旧数据读取兼容；文中旧数据迁移/旧 Agent 兼容发布的要求不再属于本轮验收。新格式自身的重启恢复、版本契约、可靠结果交接与资源边界仍然必须实现。活跃设计、契约、运维和验收文档位于 `docs/`；旧代码与设计基线在本地 `main` 分支，`archive/legacy-20261103T040538Z/` 仅保留旧数据快照和需审计/恢复的持久状态。新版状态根默认是 `data/runtime/`，不读取或兼容归档中的旧数据库。
 
 状态：待审阅的设计草案。初稿：2026-11-02；规则组合修订：2026-11-03。旧实现行为基线：7ec6308f48c8c17bf3a2cd59cb50848734da9457。
 
@@ -746,6 +746,8 @@ SOAK 验收固定业务工作集，持续重复 Thread 切换、断连重连、�
 
 插件只有两条业务接入路径：纯读取投影按 G1 生成视图；状态修改、辅助模型和工具执行按 G2/G3 进入对应 owner 的命令服务。插件 state port 只写自身 scope，上下文修改由 ContextService 验证，工具调用由 dispatcher 最终授权。事件订阅只交付已提交通知，需要可靠消费时原子保存 cursor 与操作回执；卸载释放 timer/listener/MessagePort/worker/活动租约，不删除业务状态或配置。
 
+Tool/Workflow 是使用习惯，不是互斥的插件类型。一个 manifest 可以组合 tools、Runtime pipeline、用户 commands、语义 UI slots、插件 state 和追加式业务事实，也可以分别声明 Runtime、Executor、UI entrypoint；entrypoint 间不共享可变对象。Slash 命令是 `CommandRouter` 的一种输入，不是普通 Thread Message；其 metadata 可复用到 Command Palette、移动 Action Sheet 和帮助入口。UI 贡献绑定语义位置而非 DOM/React 内部结构，Tool renderer 可选，没有时回退通用 Tool Card。Plugin state 是可变当前态，Canonical 记录是追加后不可变的业务事实，二者与诊断审计记录分开。对应字段、权限和提交边界见配套契约 C09 §10.4。
+
 工具注册包括 schema dialect、schema revision、参数 validator、modelOnlyArguments、取消/运行期限、语义结果大小和可选 call-set 约束。核心执行校验不依赖模型遵守 schema；不支持的 schema 方言不得假装已验证。MCP 描述与 Provider 投影可做兼容转换，执行参数仍按原目标契约验证。
 
 模型侧扩展 schema 先验证 model-only 字段，再剥离这些字段，用固定原 schema 验证实际参数并计算执行 digest。未知属性是否允许由 additionalProperties 等原契约决定，不统一静默删除；未知字段、错误类型或不可支持方言明确失败。schema/参数树的深度、字节和计算预算在注册及调用时限制，复杂 validator 不能阻塞协议循环。旧 handler 对非法值的静默忽略/夹限只在明确保留的兼容归一化器里存在，新入口不能把 schema 当文案。
@@ -902,7 +904,7 @@ Vision 扫描本次 input.records 中 status=completed 且顶层结果通过多�
 
 ### 12.1 视觉保持的方法
 
-保留当前主 WebUI 与插件 WebUI 的 CSS、主题、public 资源、`index.html` 外观初始化和 CSS 导入次序，以现有 JSX/HTML 标签、顺序、class、尺寸、文案和可访问性名称为基线。主应用样式基线以 `data/archive/legacy-20261103T040538Z/reference/docs/ui-styles.md`、`data/archive/legacy-20261103T040538Z/reference/docs/ui-style-inventory.md`、`data/archive/legacy-20261103T040538Z/reference/docs/ui-themes.md`、`data/archive/legacy-20261103T040538Z/reference/src/web/styles.css` 和 `data/archive/legacy-20261103T040538Z/reference/index.html` 为依据；插件页面同时盘点 `data/archive/legacy-20261103T040538Z/reference/plugins/*/webui` 下的 HTML、JS、CSS、图片与注册入口。状态和网络代码可重写；不能顺便重设计页面。
+保留当前主 WebUI 与插件 WebUI 的 CSS、主题、public 资源、`index.html` 外观初始化和 CSS 导入次序，以现有 JSX/HTML 标签、顺序、class、尺寸、文案和可访问性名称为基线。主应用样式基线以 `main:docs/ui-styles.md`、`main:docs/ui-style-inventory.md`、`main:docs/ui-themes.md`、`main:src/web/styles.css` 和 `main:index.html` 为依据；插件页面同时盘点 `main:plugins/*/webui` 下的 HTML、JS、CSS、图片与注册入口。状态和网络代码可重写；不能顺便重设计页面。
 
 不得新增 wrapper、合并外观相似却语义不同的控件，或借重写改变工具栏、弹层、设置和移动端布局。“Model More 参数”“移动端 Toolbar More”“插件 Select”和“模型选择菜单”分别验收；样式相似不代表它们可以共用定位、焦点或键盘行为。新增内部状态通过现有 status、notice、详情和错误区域呈现；确有必要的“日志过期/资源忙”文案变化单列，不改变布局。保持主题角色、portal 行为、响应式断点、个人背景图的本地存储范围和跨标签同步语义。
 
@@ -953,7 +955,7 @@ Vision 扫描本次 input.records 中 status=completed 且顶层结果通过多�
 | UI39 | Usage 插件报告/筛选/费率、Composer 用量/TPS 和 Provider 诊断 | 保留插件既有报告页、费率编辑及 Thread 用量摘要；快速切换和乱序结果不串状态；原生 TPS/单次 Provider 诊断单独保持，不混为费用统计 |
 | UI40 | 插件宿主视图 | 隐藏 iframe 控制逻辑、宿主渲染树、slot 白名单、同插件 API/命令/页面及有界动作保持 |
 
-有异步请求或可提交操作的组件，逐项标注适用的 idle/loading/success/empty/error/disabled、重复输入、取消和迟到响应；纯展示与静态选择控件只验收实际适用状态，不虚构生命周期。上述库存覆盖主 WebUI 与 `data/archive/legacy-20261103T040538Z/reference/plugins/*/webui` 的现有可见能力；插件页面仍按其既有入口和 DOM/CSS 单独保存基线，不因共用宿主桥接而改布局。
+有异步请求或可提交操作的组件，逐项标注适用的 idle/loading/success/empty/error/disabled、重复输入、取消和迟到响应；纯展示与静态选择控件只验收实际适用状态，不虚构生命周期。上述库存覆盖主 WebUI 与 `main:plugins/*/webui` 的现有可见能力；插件页面仍按其既有入口和 DOM/CSS 单独保存基线，不因共用宿主桥接而改布局。
 
 ### 12.3 Web 状态 owner 和异步结果规则
 
@@ -1007,7 +1009,7 @@ Web-only 发布只切换 Web 资源，不重启 Runtime。插件 UI 发布按插
 
 ### 13.1 旧数据归档与新格式恢复
 
-用户于 2026-11-03 明确取消旧数据格式兼容及迁移。旧受管源码保留在 `data/archive/legacy-20261103T040538Z/reference/`，旧运行数据生成私有一致性归档；不导入旧 Thread、权限、Provider、Executor ledger 或插件记录。原工作目录与容器卷保留，新实现使用独立的新格式数据根。浏览器本地主题、背景和 composer 草稿继续使用原 UI 的 key；这些偏好不构成旧后端数据库兼容。
+用户于 2026-11-03 明确取消旧数据格式兼容及迁移。旧代码与设计基线可从本地 `main` 分支查看；旧运行数据生成私有一致性归档；不导入旧 Thread、权限、Provider、Executor ledger 或插件记录。原工作目录与容器卷保留，新实现使用独立的新格式数据根。浏览器本地主题、背景和 composer 草稿继续使用原 UI 的 key；这些偏好不构成旧后端数据库兼容。
 
 新格式自身必须支持普通重启、离线备份和隔离恢复。备份取得与 Runtime/Agent 相同的 owner lock，拒绝活动写者，包含本地数据库、内容素材、加密密钥和新数据根内部的 Agent/环境状态；外部工作区和独立 Remote Agent 不在归档保证内。清单校验摘要、权限和符号链接边界，目标已存在时拒绝覆盖。
 
@@ -1124,29 +1126,29 @@ Agent 工件按独立版本、摘要和受保护 current/rollback 指针更新�
 
 | 职责 | 源码和关键符号 | 旧行为证据 |
 | --- | --- | --- |
-| 领域和公开传输 | [types](../data/archive/legacy-20261103T040538Z/reference/src/core/types.ts)、[runtime contracts](../data/archive/legacy-20261103T040538Z/reference/src/contracts/runtime.ts)、[events](../data/archive/legacy-20261103T040538Z/reference/src/contracts/runtime-events.ts)、[validation](../data/archive/legacy-20261103T040538Z/reference/src/contracts/runtime-validation.ts) | Thread/Execution 枚举、snapshot、草稿和边界 decoder |
-| 存储 | [Store](../data/archive/legacy-20261103T040538Z/reference/src/core/store.ts)：transaction、appendCanonical、commitModelStep、setPluginState、rebuildWorkflowViews | append-only、事务、诊断 best effort 和全状态 workflow 副本 |
-| 主循环 | [Runtime](../data/archive/legacy-20261103T040538Z/reference/src/runtime/runtime.ts)：startLoop、performStep、runModelStep、runToolBatch、interrupt | 单循环、并发批次、暂停和恢复 |
-| 上下文 | [ContextState](../data/archive/legacy-20261103T040538Z/reference/src/runtime/context-state.ts)、[Canonical projection](../data/archive/legacy-20261103T040538Z/reference/src/contracts/canonical-projection.ts)、[compaction](../data/archive/legacy-20261103T040538Z/reference/src/runtime/compaction-coordinator.ts) | 当前缓存仍从历史构造，分支、结构压缩和 CAS |
-| 计量和来源 | [token accounting](../data/archive/legacy-20261103T040538Z/reference/src/runtime/context-token-accounting.ts)、[token history](../data/archive/legacy-20261103T040538Z/reference/src/runtime/context-token-history.ts)、[summary evidence](../data/archive/legacy-20261103T040538Z/reference/src/runtime/context-summary-evidence.ts) | 观测用量身份、严格增量和通用来源证据 |
-| 模型 | [catalog](../data/archive/legacy-20261103T040538Z/reference/src/model-catalog/catalog.ts)、[transport](../data/archive/legacy-20261103T040538Z/reference/src/runtime/model-transport.ts)、[Chat](../data/archive/legacy-20261103T040538Z/reference/src/runtime/model.ts)、[Responses](../data/archive/legacy-20261103T040538Z/reference/src/runtime/responses-model.ts) | 实例选择、冻结、协议解析和物理尝试 |
-| 工具和分发 | [catalog](../data/archive/legacy-20261103T040538Z/reference/src/tools/catalog.ts)、[tool surface](../data/archive/legacy-20261103T040538Z/reference/src/runtime/tool-surface.ts)、[tool contexts](../data/archive/legacy-20261103T040538Z/reference/src/executor/tool-context.ts) | source/target 分离、碰撞和 Executor 无 Thread |
-| Agent 协议 | [server](../data/archive/legacy-20261103T040538Z/reference/src/executor/remote-server.ts)、[client](../data/archive/legacy-20261103T040538Z/reference/src/executor/remote-executor.ts)、[ledger](../data/archive/legacy-20261103T040538Z/reference/src/executor/remote-ledger.ts) | 持久接纳、GET 恢复 pending、未知提交与保守恢复 |
-| 生命周期 | [activity](../data/archive/legacy-20261103T040538Z/reference/src/runtime/executor-activity.ts)、[Host](../data/archive/legacy-20261103T040538Z/reference/src/executor/host-executor.ts)、[Container](../data/archive/legacy-20261103T040538Z/reference/src/executor/container-executor.ts)、[supervisor](../data/archive/legacy-20261103T040538Z/reference/src/executor/container-supervisor.mjs) | 多租约、idle stop、更新和托管差异 |
-| 环境迁移 | [workspace coordinator](../data/archive/legacy-20261103T040538Z/reference/src/runtime/workspace-coordinator.ts)、[legacy update](../data/archive/legacy-20261103T040538Z/reference/src/executor/legacy-container-update.ts) | 锁、采用容器、暂存复制、journal 和回滚 |
-| 工具实现 | [tools](../data/archive/legacy-20261103T040538Z/reference/src/executor/tools.ts)、[limits](../data/archive/legacy-20261103T040538Z/reference/src/executor/tool-limits.ts)、[download](../data/archive/legacy-20261103T040538Z/reference/src/executor/workspace-file.ts) | 文件/图片/搜索/patch/shell 限额及真实路径保护 |
-| 插件平台 | [Host](../data/archive/legacy-20261103T040538Z/reference/src/plugins/host.ts)、[services](../data/archive/legacy-20261103T040538Z/reference/src/plugins/services.ts)、[pipeline](../data/archive/legacy-20261103T040538Z/reference/src/core/pipeline.ts)、[plugin guide](../data/archive/legacy-20261103T040538Z/reference/plugins/README.md) | owner、激活残留、能力、五阶段和动态入口 |
-| 全部插件 | [plugin sources](../data/archive/legacy-20261103T040538Z/reference/src/plugins)、[plugin packages](../data/archive/legacy-20261103T040538Z/reference/plugins) | 第 11 部分按功能逐项对应 |
-| Vision 全链路 | [projection](../data/archive/legacy-20261103T040538Z/reference/src/plugins/vision.ts)、[multimodal contract](../data/archive/legacy-20261103T040538Z/reference/src/contracts/multimodal.ts)、[vision tests](../data/archive/legacy-20261103T040538Z/reference/src/plugins/vision/test/vision.test.ts)、[structured compaction tests](../data/archive/legacy-20261103T040538Z/reference/test/structured-compaction.test.ts)、[Tool Card](../data/archive/legacy-20261103T040538Z/reference/src/web/tool-card.tsx) | Executor 读图、投影附图、Provider 编码和公开元数据展示分开，第 11.8 节记录当前边界 |
-| 插件可见统计 | [Usage registration](../data/archive/legacy-20261103T040538Z/reference/src/plugins/usage.ts)、[Usage UI](../data/archive/legacy-20261103T040538Z/reference/plugins/pico.usage/webui/usage.js) | 报告/筛选/费率及 composer 统计贡献，不能因不在 src/web 就遗漏 |
-| 入口和构建 | [Runtime launcher](../data/archive/legacy-20261103T040538Z/reference/scripts/start-runtime.sh)、[Executor launcher](../data/archive/legacy-20261103T040538Z/reference/scripts/start-executor.sh)、[Agent main](../data/archive/legacy-20261103T040538Z/reference/src/executor/agent.ts)、[plugin build](../data/archive/legacy-20261103T040538Z/reference/scripts/build-plugins.mjs)、[bundle](../data/archive/legacy-20261103T040538Z/reference/src/executor/bundle.ts)、[package](../data/archive/legacy-20261103T040538Z/reference/package.json) | 配置、supervised/idle、构建与启动相分离 |
-| 发布组件 | [deploy](../data/archive/legacy-20261103T040538Z/reference/scripts/deploy-production.mjs)、[manifest](../data/archive/legacy-20261103T040538Z/reference/scripts/deploy/manifest.mjs)、[rules](../data/archive/legacy-20261103T040538Z/reference/scripts/deploy/rules.mjs)、[web publication](../data/archive/legacy-20261103T040538Z/reference/scripts/deploy/publish-web.mjs) | 显式范围、内容基线、隔离快照、版本入口与回退 |
-| Server/auth | [server](../data/archive/legacy-20261103T040538Z/reference/src/server.ts)、[auth](../data/archive/legacy-20261103T040538Z/reference/src/server-auth.ts)、[errors](../data/archive/legacy-20261103T040538Z/reference/src/server-errors.ts) | HTTP、Cookie、WebSocket、插件同源和安全错误 |
-| 前端会话 | [App](../data/archive/legacy-20261103T040538Z/reference/src/web/App.tsx)、[session coordinator](../data/archive/legacy-20261103T040538Z/reference/src/web/thread-session-coordinator.ts)、[session hook](../data/archive/legacy-20261103T040538Z/reference/src/web/use-thread-session.ts)、[lists hook](../data/archive/legacy-20261103T040538Z/reference/src/web/use-thread-lists.ts) | 快照事件竞态、列表原子更新和迟到请求 |
-| 前端草稿 | [draft buffer](../data/archive/legacy-20261103T040538Z/reference/src/runtime/model-draft-buffer.ts)、[draft store](../data/archive/legacy-20261103T040538Z/reference/src/web/assistant-drafts-store.ts)、[handoff](../data/archive/legacy-20261103T040538Z/reference/src/web/assistant-draft-handoff.ts)、[history pages](../data/archive/legacy-20261103T040538Z/reference/src/web/history-pages.ts) | offset、gap、Canonical 交接与分页 |
-| 前端视图 | [model selection](../data/archive/legacy-20261103T040538Z/reference/src/web/model-selection.tsx)、[tool card](../data/archive/legacy-20261103T040538Z/reference/src/web/tool-card.tsx)、[plugin view](../data/archive/legacy-20261103T040538Z/reference/src/web/plugin-web-view.tsx)、[UI protocol](../data/archive/legacy-20261103T040538Z/reference/src/plugins/ui-protocol.ts) | 模型参数、工具卡和受限宿主组件树 |
-| 样式和外观 | [styles](../data/archive/legacy-20261103T040538Z/reference/src/web/styles.css)、[style inventory](../data/archive/legacy-20261103T040538Z/reference/docs/ui-style-inventory.md)、[style order](../data/archive/legacy-20261103T040538Z/reference/docs/ui-styles.md)、[themes](../data/archive/legacy-20261103T040538Z/reference/docs/ui-themes.md) | 原视觉、级联、语义控件差异和本地背景 |
-| 构建部署 | [package scripts](../data/archive/legacy-20261103T040538Z/reference/package.json)、[deploy](../data/archive/legacy-20261103T040538Z/reference/scripts/deploy-production.mjs)、[deploy helpers](../data/archive/legacy-20261103T040538Z/reference/scripts/deploy)、[production flow](../data/archive/legacy-20261103T040538Z/reference/docs/production-deployment.md) | 显式范围、版本资源、凭据交接、systemd 和回滚 |
+| 领域和公开传输 | types (`main:src/core/types.ts`)、runtime contracts (`main:src/contracts/runtime.ts`)、events (`main:src/contracts/runtime-events.ts`)、validation (`main:src/contracts/runtime-validation.ts`) | Thread/Execution 枚举、snapshot、草稿和边界 decoder |
+| 存储 | Store (`main:src/core/store.ts`)：transaction、appendCanonical、commitModelStep、setPluginState、rebuildWorkflowViews | append-only、事务、诊断 best effort 和全状态 workflow 副本 |
+| 主循环 | Runtime (`main:src/runtime/runtime.ts`)：startLoop、performStep、runModelStep、runToolBatch、interrupt | 单循环、并发批次、暂停和恢复 |
+| 上下文 | ContextState (`main:src/runtime/context-state.ts`)、Canonical projection (`main:src/contracts/canonical-projection.ts`)、compaction (`main:src/runtime/compaction-coordinator.ts`) | 当前缓存仍从历史构造，分支、结构压缩和 CAS |
+| 计量和来源 | token accounting (`main:src/runtime/context-token-accounting.ts`)、token history (`main:src/runtime/context-token-history.ts`)、summary evidence (`main:src/runtime/context-summary-evidence.ts`) | 观测用量身份、严格增量和通用来源证据 |
+| 模型 | catalog (`main:src/model-catalog/catalog.ts`)、transport (`main:src/runtime/model-transport.ts`)、Chat (`main:src/runtime/model.ts`)、Responses (`main:src/runtime/responses-model.ts`) | 实例选择、冻结、协议解析和物理尝试 |
+| 工具和分发 | catalog (`main:src/tools/catalog.ts`)、tool surface (`main:src/runtime/tool-surface.ts`)、tool contexts (`main:src/executor/tool-context.ts`) | source/target 分离、碰撞和 Executor 无 Thread |
+| Agent 协议 | server (`main:src/executor/remote-server.ts`)、client (`main:src/executor/remote-executor.ts`)、ledger (`main:src/executor/remote-ledger.ts`) | 持久接纳、GET 恢复 pending、未知提交与保守恢复 |
+| 生命周期 | activity (`main:src/runtime/executor-activity.ts`)、Host (`main:src/executor/host-executor.ts`)、Container (`main:src/executor/container-executor.ts`)、supervisor (`main:src/executor/container-supervisor.mjs`) | 多租约、idle stop、更新和托管差异 |
+| 环境迁移 | workspace coordinator (`main:src/runtime/workspace-coordinator.ts`)、legacy update (`main:src/executor/legacy-container-update.ts`) | 锁、采用容器、暂存复制、journal 和回滚 |
+| 工具实现 | tools (`main:src/executor/tools.ts`)、limits (`main:src/executor/tool-limits.ts`)、download (`main:src/executor/workspace-file.ts`) | 文件/图片/搜索/patch/shell 限额及真实路径保护 |
+| 插件平台 | Host (`main:src/plugins/host.ts`)、services (`main:src/plugins/services.ts`)、pipeline (`main:src/core/pipeline.ts`)、plugin guide (`main:plugins/README.md`) | owner、激活残留、能力、五阶段和动态入口 |
+| 全部插件 | plugin sources (`main:src/plugins`)、plugin packages (`main:plugins`) | 第 11 部分按功能逐项对应 |
+| Vision 全链路 | projection (`main:src/plugins/vision.ts`)、multimodal contract (`main:src/contracts/multimodal.ts`)、vision tests (`main:src/plugins/vision/test/vision.test.ts`)、structured compaction tests (`main:test/structured-compaction.test.ts`)、Tool Card (`main:src/web/tool-card.tsx`) | Executor 读图、投影附图、Provider 编码和公开元数据展示分开，第 11.8 节记录当前边界 |
+| 插件可见统计 | Usage registration (`main:src/plugins/usage.ts`)、Usage UI (`main:plugins/pico.usage/webui/usage.js`) | 报告/筛选/费率及 composer 统计贡献，不能因不在 src/web 就遗漏 |
+| 入口和构建 | Runtime launcher (`main:scripts/start-runtime.sh`)、Executor launcher (`main:scripts/start-executor.sh`)、Agent main (`main:src/executor/agent.ts`)、plugin build (`main:scripts/build-plugins.mjs`)、bundle (`main:src/executor/bundle.ts`)、package (`main:package.json`) | 配置、supervised/idle、构建与启动相分离 |
+| 发布组件 | deploy (`main:scripts/deploy-production.mjs`)、manifest (`main:scripts/deploy/manifest.mjs`)、rules (`main:scripts/deploy/rules.mjs`)、web publication (`main:scripts/deploy/publish-web.mjs`) | 显式范围、内容基线、隔离快照、版本入口与回退 |
+| Server/auth | server (`main:src/server.ts`)、auth (`main:src/server-auth.ts`)、errors (`main:src/server-errors.ts`) | HTTP、Cookie、WebSocket、插件同源和安全错误 |
+| 前端会话 | App (`main:src/web/App.tsx`)、session coordinator (`main:src/web/thread-session-coordinator.ts`)、session hook (`main:src/web/use-thread-session.ts`)、lists hook (`main:src/web/use-thread-lists.ts`) | 快照事件竞态、列表原子更新和迟到请求 |
+| 前端草稿 | draft buffer (`main:src/runtime/model-draft-buffer.ts`)、draft store (`main:src/web/assistant-drafts-store.ts`)、handoff (`main:src/web/assistant-draft-handoff.ts`)、history pages (`main:src/web/history-pages.ts`) | offset、gap、Canonical 交接与分页 |
+| 前端视图 | model selection (`main:src/web/model-selection.tsx`)、tool card (`main:src/web/tool-card.tsx`)、plugin view (`main:src/web/plugin-web-view.tsx`)、UI protocol (`main:src/plugins/ui-protocol.ts`) | 模型参数、工具卡和受限宿主组件树 |
+| 样式和外观 | styles (`main:src/web/styles.css`)、style inventory (`main:docs/ui-style-inventory.md`)、style order (`main:docs/ui-styles.md`)、themes (`main:docs/ui-themes.md`) | 原视觉、级联、语义控件差异和本地背景 |
+| 构建部署 | package scripts (`main:package.json`)、deploy (`main:scripts/deploy-production.mjs`)、deploy helpers (`main:scripts/deploy`)、production flow (`main:docs/production-deployment.md`) | 显式范围、版本资源、凭据交接、systemd 和回滚 |
 
 ### A.3 历史修改与必须防止的回归
 
@@ -1195,9 +1197,9 @@ Agent 工件按独立版本、摘要和受保护 current/rollback 指针更新�
 
 ### A.4 旧设计与新契约的关系
 
-[核心意图 v5](../data/archive/legacy-20261103T040538Z/reference/design-docs/Agent_Harness_核心架构与设计意图记录_v5.md)和[实现锚点](../data/archive/legacy-20261103T040538Z/reference/design-docs/IMPLEMENTATION_GUARDRAILS_设计哲学与实现锚点.md)提供 Thread、消息、并发和边界的理由。[执行与事实设计](../data/archive/legacy-20261103T040538Z/reference/design-docs/REFACTOR_执行与事实边界_v1.md)明确旧事实/诊断区别；本次增强可靠审计，但不把可清理日志升级为唯一恢复来源。[状态队列设计](../data/archive/legacy-20261103T040538Z/reference/design-docs/CONTEXT_PIPELINE_状态队列与结构化压缩设计_v1.md)最后一节承认进程内投影、Rolling 写入未统一事务；第 5 部分补完这类目标。
+核心意图 v5 (`main:design-docs/Agent_Harness_核心架构与设计意图记录_v5.md`)和实现锚点 (`main:design-docs/IMPLEMENTATION_GUARDRAILS_设计哲学与实现锚点.md`)提供 Thread、消息、并发和边界的理由。执行与事实设计 (`main:design-docs/REFACTOR_执行与事实边界_v1.md`)明确旧事实/诊断区别；本次增强可靠审计，但不把可清理日志升级为唯一恢复来源。状态队列设计 (`main:design-docs/CONTEXT_PIPELINE_状态队列与结构化压缩设计_v1.md`)最后一节承认进程内投影、Rolling 写入未统一事务；第 5 部分补完这类目标。
 
-[模型目录设计](../data/archive/legacy-20261103T040538Z/reference/design-docs/REFACTOR_模型配置与统一请求路径_v1.md)的显式选择和统一执行保留。[Rolling 设计](../data/archive/legacy-20261103T040538Z/reference/design-docs/ROLLING_CONTEXT_轮次胶囊与自动压缩设计_v1.md)与[Workflow 早期设计](../data/archive/legacy-20261103T040538Z/reference/design-docs/WORKFLOW_PLUGINS_功能与实现设计_v1.md)中的自动分层、旧 Goal/Todo 阶段描述不直接照搬。[行为保持重构](../data/archive/legacy-20261103T040538Z/reference/design-docs/REFACTOR_模块边界与行为保持_v1.md)的视觉及竞态保护保留，但其“不改数据库和协议”是旧轮次范围，不限制本次已明确要求的重写和迁移。
+模型目录设计 (`main:design-docs/REFACTOR_模型配置与统一请求路径_v1.md`)的显式选择和统一执行保留。Rolling 设计 (`main:design-docs/ROLLING_CONTEXT_轮次胶囊与自动压缩设计_v1.md`)与Workflow 早期设计 (`main:design-docs/WORKFLOW_PLUGINS_功能与实现设计_v1.md`)中的自动分层、旧 Goal/Todo 阶段描述不直接照搬。行为保持重构 (`main:design-docs/REFACTOR_模块边界与行为保持_v1.md`)的视觉及竞态保护保留，但其“不改数据库和协议”是旧轮次范围，不限制本次已明确要求的重写和迁移。
 
 ## 附录 B 外部输入覆盖目录
 

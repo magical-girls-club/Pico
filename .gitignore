@@ -1,6 +1,7 @@
 /node_modules/
 /dist/
 /data/
+/archive/
 /.aws/
 /coverage/
 .env
@@ -9,6 +10,3 @@
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-
-# The old implementation snapshot is kept only in the private data archive.
-/reference/

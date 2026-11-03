@@ -1,6 +1,6 @@
 # Pico 模块交换与共享数据契约
 
-> 2026-11-03 实施范围更新：用户已要求停止旧 Runtime，并归档现有数据。新实现采用全新数据格式，不提供旧数据库迁移或旧数据读取兼容；文中旧数据迁移/旧 Agent 兼容发布的要求不再属于本轮验收。新格式自身的重启恢复、版本契约、可靠结果交接与资源边界仍然必须实现。目录现已统一：活跃设计、契约、运维和验收文档位于 `docs/`；旧受管源码和旧构建工件在 `data/archive/legacy-20261103T040538Z/`。新版状态根默认是 `data/runtime/`，不读取或兼容归档中的旧数据库。
+> 2026-11-03 实施范围更新：用户已要求停止旧 Runtime，并归档现有数据。新实现采用全新数据格式，不提供旧数据库迁移或旧数据读取兼容；文中旧数据迁移/旧 Agent 兼容发布的要求不再属于本轮验收。新格式自身的重启恢复、版本契约、可靠结果交接与资源边界仍然必须实现。活跃设计、契约、运维和验收文档位于 `docs/`；旧代码与设计基线可从本地 `main` 分支查看，`archive/legacy-20261103T040538Z/` 只保留旧数据快照和需审计/恢复的持久状态。新版状态根默认是 `data/runtime/`，不读取或兼容归档中的旧数据库。
 
 状态：重写接口设计草案。日期：2026-11-03。配套行为规范：[分层架构与行为契约设计](PICO_REWRITE_分层架构与行为契约设计_v1.md)。
 
@@ -505,10 +505,11 @@ PluginHost 验证并发布注册快照，按 manifest 给插件实例授予 `Cap
 | plugin.state | 当前插件 scope 的 `{key,schemaRef,revision,value}`；put/delete 带 expectedRevision 和 operationId | 修改别的插件 scope、把全局 map 传给 Core 当共享事实 |
 | model.aux | purpose、选择引用、prompt、来源及幂等意图 | 凭据、任意 endpoint 或越过 ModelInvoker 自建重试 |
 | tools.dispatch | FixedToolCall 引用、query/cancel | 调用未授权的真实 handler、改变冻结输入后沿用批准 |
-| commands/messages | 已登记应用命令、目标实体引用 | 伪造用户/父 Thread 身份或直接改 inbox |
+| commands/messages | 已登记 `CommandDefinition`、目标实体引用；执行时由宿主绑定 actor/target，携带校验后的 input 与 mutation `operationId` | 伪造用户/父 Thread 身份、把命令伪装成普通用户消息或直接改 inbox |
 | events | 已授权事件筛选、cursor、明确的消费回执 | 在业务提交前向浏览器广播伪事实 |
-| UI/HTTP | 注册路由/slot/schema、PluginView DTO、桥接 action | 整份私密配置、任意宿主路由或 DOM/样式注入能力 |
+| UI/HTTP | 注册路由、语义 slot/schema、PluginView DTO、桥接 action | 整份私密配置、任意宿主路由或依赖 DOM/组件树的注入能力 |
 | executor.keepAlive | 自身 owner 的有限 plugin 需求 | 新建 execution 租约、永久 active 标志 |
+| plugin.canonical | 宿主绑定插件 namespace 后，按 schema 追加或读取授权的插件业务事实及 cursor | 修改/删除已提交事实、越过 owner 写全局 Canonical 或把诊断日志当作业务事实 |
 
 插件 payload 使用其 `OwnedSchemaRef`，消费者声明兼容版本后才能解释。Goal/Todo/Memory 不被扩成一个 Core `PluginState` 联合；其它插件若需读取，调用该 owner 发布的窄查询，不把插件私有字段加入 ThreadSnapshot 基础对象。
 
@@ -531,6 +532,16 @@ PluginHost 验证并发布注册快照，按 manifest 给插件实例授予 `Cap
 后台工作使用稳定 `{pluginId,threadId,boundaryId,purpose,sourceDigest}` 身份，首次接纳冻结语义版本/格式/配置摘要。可靠消费 cursor 与操作接纳同事务；完成/未应用由该操作回执表达。普通 reload 不换身份，语义变化影响新 boundary；已消费 boundary 只有显式重算命令才创建新操作。
 
 在途业务调用存在时停用/重载返回 busy；空闲变更原子替换注册，取消未开始工作并释放本地句柄/租约，业务状态和原 cursor/receipt 保留。插件自有 schema 迁移在该 owner 内完成，迁移失败不发布不兼容的公共视图。
+
+### 10.4 组合式插件能力、命令与 UI 贡献
+
+插件能力是可组合的语义贡献面，不是互斥的插件类型。一个 `PluginManifest` 可以声明以下能力的任意子集或组合：`tools` 增加 Agent 可调用能力；`pipeline` 参与 Runtime 稳定语义阶段；`commands` 暴露用户显式动作；`ui` 向公开界面贡献呈现/交互；`plugin.state` 维护插件当前可变状态；`plugin.canonical` 追加不可变业务事实。一个插件包可同时提供 Runtime、Executor 和 UI entrypoint，共享 `pluginId`、版本和发布归属；每个 entrypoint 只取得自身所需的 facet。契约不假定这些 entrypoint 与 UI 位于同一进程，跨边界交换使用公开 DTO、命令回执和通知 cursor，不共享可变对象。当前重写尚未接入第三方 Executor entrypoint 加载，这不改变该跨进程契约目标。
+
+命令定义至少包含插件内唯一的 `commandId`、可读名称/描述、参数 schema 和允许的目标类型。执行请求携带 `commandId`、目标、schema 校验后的参数；宿主绑定调用 actor，所有有副作用的命令带稳定 `operationId` 并进入相应 owner 的应用命令。普通文本继续通过 `MessageIngress`；命中 slash 命令时走独立 `CommandRegistry/Router`，不自动写成用户 Message、不自动进入模型上下文或触发模型调用。Slash、Command Palette、移动端 Action Sheet 和帮助页都是同一命令定义的不同入口，不得各自维护一套 handler 或权限规则。命令只有在其明确业务语义要求时才提交对应业务事实。
+
+UI 插件贡献以宿主公布的语义 slot 标识与有 schema 的 `PluginViewDTO`/桥接 action 表达，例如 Thread toolbar、composer actions、sidebar/panel、status area、settings、message decoration 和 tool result renderer。slot 表达“此处用于什么”，不暴露 DOM、React 组件树或内部 CSS 选择器；桌面、移动端或后续 UI 重构可以用不同实现消费同一个 slot。Tool renderer 是可选贡献，没有注册时仍显示通用 Tool Card；插件能力不能依赖专用 UI 才能执行。
+
+`plugin.state` 与 `plugin.canonical` 是两种不同数据。前者是插件当前状态，按自身 schema 和 revision 写入，可由 expectedRevision/operationId 做冲突与幂等检查；后者是追加后不可变、带插件 namespace、record type、schema reference、目标实体和 operation identity 的业务事实，由宿主存储分配 record/cursor。已提交事实不可原地更新或删除；订阅通过授权事件 cursor 消费。Canonical 事实流也不等于诊断审计流：Execution Pipeline 决定行为，业务事实记载已提交状态变化，审计事件记录执行/排错证据，三者不能互相替代。
 
 ## 11 C10 Web、通知流与集成
 
@@ -578,7 +589,7 @@ journalId 在普通重启保持，在状态恢复/通知日志重置时更换；
 
 Outbox 在业务提交时分配通知序号，独立消费者转存审计和 NotificationJournal；两者确认后才能删 Outbox。快照 cursor 是已提交水位，不是异步 journal 尾部；尚未转存的通知需要等待。journal 可按政策清理，不等待浏览器 ACK；它是唯一补放来源，不再使用快照期间的前端事件暂存数组。
 
-客户端 owner/generation 检查适用于成功、失败和订阅帧。它只决定哪些异步结果可以应用，不改变服务端业务结局。主 WebUI 和 `data/archive/legacy-20261103T040538Z/reference/plugins/*/webui` 通过各自公开 DTO/bridge 适配，保持原 CSS、DOM 和控件位置。
+客户端 owner/generation 检查适用于成功、失败和订阅帧。它只决定哪些异步结果可以应用，不改变服务端业务结局。主 WebUI 和 `main:plugins/*/webui` 通过各自公开 DTO/bridge 适配，保持原 CSS、DOM 和控件位置。
 
 ### 11.3 三类草稿和字节流
 

@@ -35,8 +35,8 @@
 ## 2026-11-03 停机与数据归档
 
 - 当前分支 `rewrite-11-03`。旧 `pico-runtime.service` 已停止，宿主服务状态 `inactive/dead`、`MainPID=0`、原 4173 端口无监听。停机前隔离了 30 个容器辅助进程；未执行容器/卷清理。
-- 私有归档 `data/archive/legacy-20261103T040538Z/`：旧运行数据副本、旧源码、旧构建工件、生成插件包、预览数据库和部署状态集中保存。manifest 核对 2,234 个文件、3,079,552,217 字节；其中旧运行数据快照 792 个文件、3,037,228,070 字节，4 个 SQLite 数据库使用 SQLite backup API 生成一致性副本并通过 `quick_check`。归档目录权限 0700，整个 `data/` 被 Git 忽略，不提交任何归档数据或凭据。
-- 原 `data/` 中的旧数据库和 Podman 配置保留；外部工作目录、卷及共享 Podman graphroot 原地保留，不声称已包含于仓库归档。新版默认状态根是 `data/runtime/`，与旧数据库分开。
+- 旧代码和历史设计文档在本地 `main` 分支。`archive/legacy-20261103T040538Z/` 保留旧运行数据快照、预览数据库和部署状态；重复源码/文档以及可重建的 dist、插件 bundle 和旧部署 bundle 已清理。清理后的 manifest 包含 558 个文件，其中旧 data 快照 556 个文件；4 个 SQLite 数据库通过 `quick_check`，三份旧运行数据库与归档副本逻辑内容一致。`archive/` 和 `data/` 均由 Git 忽略，不提交归档数据或凭据。
+- 根 `data/` 中原有的旧数据库及 WAL/SHM、Executor 文件和日志、Podman 配置与插件预览目录现已清理；对应可恢复快照保存在 `archive/legacy-20261103T040538Z/data/`。外部工作目录、卷及共享 Podman graphroot 原地保留，不声称已包含于仓库归档。新版默认状态根是 `data/runtime/`，首次启动时与旧数据分开创建。
 - W 首次 UI 构建曾写入旧忽略产物 `dist/client-build`；旧版 `dist/` 已整体移入私有归档。当前构建统一使用 `dist/`，通过源码即可重建。
 
 
