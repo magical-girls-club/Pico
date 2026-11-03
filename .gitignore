@@ -1,12 +1,8 @@
-node_modules/
-dist/
-data/
-.pico-deploy.lock
-.pico-deploy-state.json
-.pico-deploy-state.json.*
-.pico-deploy-backup-*/
-plugins/**/runtime.mjs
-plugins/**/runtime.mjs.map
+/node_modules/
+/dist/
+/data/
+/.aws/
+/coverage/
 .env
 .env.*
 !.env.example
@@ -14,14 +10,5 @@ plugins/**/runtime.mjs.map
 *.sqlite-shm
 *.sqlite-wal
 
-# Generated plugin bundles inside the archived implementation.
-reference/plugins/**/runtime.mjs
-reference/plugins/**/runtime.mjs.map
-
-# Clean rewrite build and development state.
-.build/
-.pico-rewrite/
-coverage/
-
-# Private legacy data archives (never source artifacts).
-archives/
+# The old implementation snapshot is kept only in the private data archive.
+/reference/

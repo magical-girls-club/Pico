@@ -16,7 +16,7 @@ export async function openConfiguredEnvironment(input: {
   const runtime = await createEnvironmentRuntime(config, {
     persistence: input.persistence,
     resolveSecret: input.resolveSecret,
-    operationJournalPath: ".pico-rewrite/environment-operations.sqlite",
+    operationJournalPath: "data/runtime/environment-operations.sqlite",
   });
   const access = await runtime.lifecycle.ensureAvailable(
     environmentRef(config),

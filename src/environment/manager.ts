@@ -43,6 +43,8 @@ export interface EnvironmentManagerDependencies {
   persistence: Persistence;
   resolveSecret(ref: string, revision?: string): Promise<string | undefined>;
   operationJournalPath(environmentId: string): string;
+  dataDirectory?: string;
+  podmanRoot?: string;
   runner?: ProcessRunner;
   releaseCatalogPath?: string;
   runtimeCacheMax?: number;
@@ -101,12 +103,19 @@ export class EnvironmentManager {
   private readonly loading = new Map<string, Promise<RuntimeEntry>>();
   private closed = false;
   private readonly factoryDependencies: EnvironmentFactoryDependencies;
+  private readonly dataDirectory: string;
   constructor(private readonly options: EnvironmentManagerDependencies) {
+    this.dataDirectory = resolve(options.dataDirectory ?? "data/runtime");
     this.configs = new ConfigRepository(
       options.persistence.owner("environment.config"),
     );
     this.provisions = options.persistence.owner("environment.provisions");
-    this.podman = new PodmanAdapter(options.runner ?? new NodeProcessRunner());
+    this.podman = new PodmanAdapter(
+      options.runner ?? new NodeProcessRunner(),
+      undefined,
+      undefined,
+      options.podmanRoot,
+    );
     this.factoryDependencies = {
       persistence: options.persistence,
       resolveSecret: options.resolveSecret,
@@ -114,6 +123,7 @@ export class EnvironmentManager {
         ? { executorFetch: options.executorFetch }
         : {}),
       operationJournalPath: "",
+      ...(options.podmanRoot ? { podmanRoot: options.podmanRoot } : {}),
       ...(options.runner ? { runner: options.runner } : {}),
     };
   }
@@ -220,7 +230,7 @@ export class EnvironmentManager {
         updateCommand,
         versionCommand,
         releaseCatalogRoot: resolve(
-          this.options.releaseCatalogPath ?? ".build/executor/releases",
+          this.options.releaseCatalogPath ?? "dist/executor/releases",
         ),
       });
       const latest = this.provisions.get<ProvisionRecord>(operationId)!;
@@ -279,7 +289,7 @@ export class EnvironmentManager {
     const id = input.id ?? idForOperation(context.operationId);
     const { id: _id, ...rest } = input;
     const parsed = requireEndpoint(input.endpoint);
-    const directory = resolve(".pico-rewrite/environments", safeName(id));
+    const directory = join(this.dataDirectory, "environments", safeName(id));
     return this.idempotentConfig(context, input, {
       ...rest,
       id,

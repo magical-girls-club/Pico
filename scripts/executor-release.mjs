@@ -30,8 +30,13 @@ const positional = args.filter((value) => !value.startsWith("--"));
 const action = positional[0];
 const operationId = positional[1];
 const requestedVersion = positional[2];
-const directory = resolve(flags.directory ?? ".pico-rewrite/agents/default");
-const catalog = resolve(flags.catalog ?? ".build/executor/releases");
+const dataDirectory = resolve(
+  process.env.PICO_DATA_DIRECTORY ?? "data/runtime",
+);
+const directory = resolve(
+  flags.directory ?? join(dataDirectory, "agents", "default"),
+);
+const catalog = resolve(flags.catalog ?? "dist/executor/releases");
 const releases = join(directory, "releases");
 const operations = join(directory, ".operations");
 const pointerPath = join(directory, "release-pointer.json");

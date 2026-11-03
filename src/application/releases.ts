@@ -18,7 +18,7 @@ import type { EnvironmentId } from "../contracts/common.js";
 const execFileAsync = promisify(execFile);
 const root = process.cwd();
 const releaseTool = join(root, "scripts", "executor-release.mjs");
-const defaultReleaseCatalog = join(root, ".build", "executor", "releases");
+const defaultReleaseCatalog = join(root, "dist", "executor", "releases");
 
 export interface PrepareManagedExecutorOptions {
   stateDirectory: string;
@@ -47,7 +47,7 @@ export async function prepareManagedExecutor(
     safeSegment(options.environmentId),
   );
   const sourceArtifact = resolve(
-    options.sourceArtifact ?? join(root, ".build", "executor", "main.mjs"),
+    options.sourceArtifact ?? join(root, "dist", "executor", "main.mjs"),
   );
   const releaseCatalog = resolve(
     options.releaseCatalog ?? defaultReleaseCatalog,

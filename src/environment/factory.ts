@@ -21,6 +21,7 @@ export interface EnvironmentFactoryDependencies {
   persistence: Persistence;
   resolveSecret(ref: string, revision?: string): Promise<string | undefined>;
   operationJournalPath: string;
+  podmanRoot?: string;
   runner?: ProcessRunner;
   executorFetch?: typeof fetch;
 }
@@ -55,6 +56,7 @@ export async function createEnvironmentRuntime(
       deps.runner,
       config.updateCommand,
       config.versionCommand,
+      deps.podmanRoot,
     );
     const commandUpdater = podman.updater(config.containerId);
     const liveVersion = async () => {

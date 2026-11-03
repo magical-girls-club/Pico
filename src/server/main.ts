@@ -103,7 +103,7 @@ export async function startServer(options: ServerOptions = {}) {
   });
   const pluginBase = resolve(
     options.pluginDirectory ??
-      (existsSync(".build/plugins") ? ".build/plugins" : "src/plugins"),
+      (existsSync("dist/plugins") ? "dist/plugins" : "src/plugins"),
   );
   app.get(
     "/_pico/plugin-ui/:pluginId/:entryId/{*asset}",
@@ -157,7 +157,7 @@ export async function startServer(options: ServerOptions = {}) {
       }
     },
   );
-  const webDirectory = resolve(options.webDirectory ?? ".build/client");
+  const webDirectory = resolve(options.webDirectory ?? "dist/client");
   app.use(
     express.static(webDirectory, {
       index: false,
@@ -243,7 +243,7 @@ if (
   const server = await startServer({
     host: process.env.PICO_HOST ?? "127.0.0.1",
     port: Number(process.env.PICO_PORT ?? 4173),
-    dataDirectory: process.env.PICO_DATA_DIRECTORY ?? ".pico-rewrite",
+    dataDirectory: process.env.PICO_DATA_DIRECTORY ?? "data/runtime",
     ...(process.env.PICO_ACCESS_TOKEN
       ? { accessToken: process.env.PICO_ACCESS_TOKEN }
       : {}),

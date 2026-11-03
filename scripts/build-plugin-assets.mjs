@@ -1,3 +1,3 @@
 import { cp, mkdir } from "node:fs/promises";
-await mkdir(".build/plugins", { recursive: true });
-await cp("src/plugins/ui", ".build/plugins/ui", { recursive: true });
+await mkdir("dist/plugins", { recursive: true });
+await cp("src/plugins/ui", "dist/plugins/ui", { recursive: true });

@@ -31,8 +31,16 @@ if ("version" in flags) {
 }
 const value = (name: string, envName: string, fallback: string) =>
   flags[name] ?? process.env[envName] ?? fallback;
+const dataDirectory = resolve(
+  process.env.PICO_DATA_DIRECTORY ?? "data/runtime",
+);
+const agentDataDirectory = join(dataDirectory, "executors", "default");
 const ledgerPath = resolve(
-  value("ledger", "PICO_EXECUTOR_LEDGER", ".pico-rewrite/executor.sqlite"),
+  value(
+    "ledger",
+    "PICO_EXECUTOR_LEDGER",
+    join(agentDataDirectory, "executor.sqlite"),
+  ),
 );
 const workspaceRoot = resolve(
   value("workspace-root", "PICO_WORKSPACE_ROOT", process.cwd()),
@@ -40,7 +48,7 @@ const workspaceRoot = resolve(
 const host = value("host", "PICO_EXECUTOR_HOST", "127.0.0.1");
 const port = Number(value("port", "PICO_EXECUTOR_PORT", "8787"));
 const logPath = resolve(
-  value("log", "PICO_EXECUTOR_LOG", ".pico-rewrite/executor.log"),
+  value("log", "PICO_EXECUTOR_LOG", join(agentDataDirectory, "executor.log")),
 );
 const filesystemMode =
   value("filesystem-mode", "PICO_FILESYSTEM_MODE", "host") === "scoped"

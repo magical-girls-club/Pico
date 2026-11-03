@@ -2,7 +2,7 @@
 
 `rewrite-11-03` 分支包含新的 Runtime、Context、通用 Executor、环境管理、插件和 Web 服务。WebUI 使用原有布局、样式与主题资源；数据交换通过新的公开契约适配。
 
-旧受管源码在 [reference/](reference/)。现有运行数据已单独私有归档，原 `data/`、工作目录和容器卷保留。新版默认使用 `.pico-rewrite/`，不读取、迁移或兼容旧数据库。本分支未替换生产服务，旧 Runtime 已按要求停止。
+旧受管源码、旧构建工件和部署状态归档在 [本地私有归档](data/archive/legacy-20261103T040538Z/)，`data/` 整体由 Git 忽略。新版运行数据默认写入 `data/runtime/`，不读取、迁移或兼容旧数据库。本分支未替换生产服务，旧 Runtime 已按要求停止。
 
 ## 本地运行
 
@@ -14,7 +14,7 @@ npm run build
 npm start
 ```
 
-默认只监听 `127.0.0.1:4173`。通过 `PICO_DATA_DIRECTORY` 指定全新的数据目录。绑定非回环地址时必须设置至少 32 字节的 `PICO_ACCESS_TOKEN`；浏览器登录后使用 HttpOnly 会话。不要将令牌写入仓库。
+默认只监听 `127.0.0.1:4173`。通过 `PICO_DATA_DIRECTORY` 指定新版状态目录，默认是 `data/runtime/`；Podman 镜像和容器默认存放在该目录下的 `podman/`，可用 `PICO_PODMAN_ROOT` 覆盖。用户选择的工作目录仍按其绑定路径保存。绑定非回环地址时必须设置至少 32 字节的 `PICO_ACCESS_TOKEN`；浏览器登录后使用 HttpOnly 会话。不要将令牌写入仓库。
 
 首次进入后配置 Provider 和模型，再创建 Chat、Host、Container 或 Remote Thread：
 
@@ -33,13 +33,22 @@ npm test
 PICO_EXECUTOR_HTTP_TESTS=1 PICO_SERVER_HTTP_TESTS=1 PICO_INTEGRATION_SUBPROCESS_TESTS=1 npm test
 ```
 
-最后一条会在临时目录启动本地 HTTP/WebSocket 和测试子进程，需要允许绑定本地端口。构建产物位于 `.build/`，不会写入旧 `dist/`。
+最后一条会在临时目录启动本地 HTTP/WebSocket 和测试子进程，需要允许绑定本地端口。构建产物位于 `dist/`；旧版构建目录已移入私有归档。
 
-新格式离线备份、隔离恢复和 Agent 更新/回滚步骤见 [运维说明](rewrite-docs/EXECUTOR_RELEASE_OPERATIONS.md)。恢复的旧 Thread 先暂停；效果未知的工具批次保持阻塞，不能把数据库回滚当作重新执行许可。
+新格式离线备份、隔离恢复和 Agent 更新/回滚步骤见 [运维说明](docs/EXECUTOR_RELEASE_OPERATIONS.md)。恢复的旧 Thread 先暂停；效果未知的工具批次保持阻塞，不能把数据库回滚当作重新执行许可。
+
+## 目录约定
+
+- `docs/` 集中存放分层设计、数据契约、运维、验收和 WebUI 组件清单。
+- `data/runtime/` 是新版默认状态根；Pico 管理的 Podman 镜像与容器使用 `data/runtime/podman/`。现存共享 Podman 存储不迁移；用户工作目录仍由绑定配置决定。
+- `data/archive/legacy-20261103T040538Z/` 保存被 Git 忽略的旧源码、旧数据快照和旧构建工件；新版不读取它们。
+- `dist/` 是 `npm run build` 生成的编译输出，`npm start` 和镜像构建会读取它；可从源码再生成，所以不作为持久数据归档。
+- `.aws/` 是当前工作环境提供的空挂载点，Pico 源码没有引用；它不存放项目数据。
+- 插件源码位于 `src/plugins/`，Executor 内核和内置工具位于 `src/executor/`。一个插件包可用同一 manifest 声明多个入口，不需要独立 `executor-plugins/` 目录；第三方 Executor 入口当前尚未接入加载器。
 
 ## 设计与审阅
 
-- [分层架构与行为契约](rewrite-docs/PICO_REWRITE_分层架构与行为契约设计_v1.md)
-- [模块交换与共享数据契约](rewrite-docs/PICO_CONTRACTS_模块交换与共享数据契约_v1.md)
-- [实施、验收与已知验证范围](rewrite-docs/IMPLEMENTATION_任务分工与验收.md)
-- [WebUI 组件覆盖表](test/web/ui-inventory.md)
+- [分层架构与行为契约](docs/PICO_REWRITE_分层架构与行为契约设计_v1.md)
+- [模块交换与共享数据契约](docs/PICO_CONTRACTS_模块交换与共享数据契约_v1.md)
+- [实施、验收与已知验证范围](docs/IMPLEMENTATION_任务分工与验收.md)
+- [WebUI 组件覆盖表](docs/UI_COMPONENT_INVENTORY.md)

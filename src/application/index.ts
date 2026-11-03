@@ -49,7 +49,7 @@ export interface ApplicationOptions {
   fetch?: typeof fetch;
 }
 export async function createApplication(options: ApplicationOptions = {}) {
-  const directory = resolve(options.dataDirectory ?? ".pico-rewrite");
+  const directory = resolve(options.dataDirectory ?? "data/runtime");
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const cleanup: Array<() => void | Promise<void>> = [];
   try {
@@ -65,7 +65,7 @@ export async function createApplication(options: ApplicationOptions = {}) {
     cleanup.push(() => rawSecrets.close());
     const state = new ApplicationStateOwner(persistence);
     const selectedAgentArtifact = resolve(
-      options.agentPath ?? ".build/executor/main.mjs",
+      options.agentPath ?? "dist/executor/main.mjs",
     );
     if (existsSync(selectedAgentArtifact)) {
       const release = await inspectExecutorArtifact(selectedAgentArtifact);
@@ -105,6 +105,10 @@ export async function createApplication(options: ApplicationOptions = {}) {
     };
     const environments = createEnvironmentManager({
       persistence,
+      dataDirectory: directory,
+      podmanRoot: resolve(
+        process.env.PICO_PODMAN_ROOT ?? join(directory, "podman"),
+      ),
       resolveSecret: async (ref, revision) =>
         (await rawSecrets.resolve(ref, revision)).value,
       ...(options.fetch ? { executorFetch: options.fetch } : {}),

@@ -8,8 +8,8 @@ ENV PICO_EXECUTOR_HOST=0.0.0.0 \
     PICO_EXECUTOR_LOG=/opt/pico/state/executor.log
 
 WORKDIR /opt/pico
-COPY .build/executor/releases/ /opt/pico/releases/
-COPY .build/executor/main.mjs .build/executor/manifest.json /opt/pico/artifacts/
+COPY dist/executor/releases/ /opt/pico/releases/
+COPY dist/executor/main.mjs dist/executor/manifest.json /opt/pico/artifacts/
 COPY scripts/executor-release.mjs /opt/pico/scripts/executor-release.mjs
 COPY scripts/start-executor-container.sh /opt/pico/scripts/start-executor-container.sh
 RUN chmod 0600 /opt/pico/artifacts/main.mjs /opt/pico/artifacts/manifest.json \

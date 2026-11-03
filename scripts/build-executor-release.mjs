@@ -15,7 +15,7 @@ import { build } from "esbuild";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outputRoot = resolve(
-  process.env.PICO_EXECUTOR_RELEASE_ROOT ?? join(root, ".build", "executor"),
+  process.env.PICO_EXECUTOR_RELEASE_ROOT ?? join(root, "dist", "executor"),
 );
 const releaseRoot = join(outputRoot, "releases");
 const scratch = join(outputRoot, ".release-build");

@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type {
   EnvironmentAccess,
   EnvironmentLifecycle,
@@ -97,51 +97,54 @@ export class NodeProcessRunner implements ProcessRunner {
 
 /** Podman commands are injectable so adapter behavior can be tested without a daemon. */
 export class PodmanAdapter {
+  private readonly root?: string;
   constructor(
     private readonly runner: ProcessRunner = new NodeProcessRunner(),
     private readonly updateCommand?: string[],
     private readonly versionCommand?: string[],
-  ) {}
+    podmanRoot?: string,
+  ) {
+    if (podmanRoot) this.root = resolve(podmanRoot);
+  }
+  private args(args: string[]) {
+    return this.root ? ["--root", this.root, ...args] : args;
+  }
   async inspect(container: string) {
-    const result = await this.runner.run("podman", [
-      "inspect",
-      "--format",
-      "{{.State.Running}}",
-      container,
-    ]);
+    const result = await this.runner.run(
+      "podman",
+      this.args(["inspect", "--format", "{{.State.Running}}", container]),
+    );
     if (result.code !== 0) throw new Error("environment.podman_inspect");
     return result.stdout.trim() === "true";
   }
   async start(container: string) {
-    const result = await this.runner.run("podman", ["start", container]);
+    const result = await this.runner.run(
+      "podman",
+      this.args(["start", container]),
+    );
     if (result.code !== 0) throw new Error("environment.podman_start");
   }
   async stop(container: string) {
-    const result = await this.runner.run("podman", [
-      "stop",
-      "--time",
-      "30",
-      container,
-    ]);
+    const result = await this.runner.run(
+      "podman",
+      this.args(["stop", "--time", "30", container]),
+    );
     if (result.code !== 0) throw new Error("environment.podman_stop");
   }
   async restart(container: string) {
-    const result = await this.runner.run("podman", [
-      "restart",
-      "--time",
-      "30",
-      container,
-    ]);
+    const result = await this.runner.run(
+      "podman",
+      this.args(["restart", "--time", "30", container]),
+    );
     if (result.code !== 0) throw new Error("environment.podman_restart");
   }
   async version(container: string) {
     if (!this.versionCommand?.length)
       throw new Error("environment.version_command_missing");
-    const result = await this.runner.run("podman", [
-      "exec",
-      container,
-      ...this.versionCommand,
-    ]);
+    const result = await this.runner.run(
+      "podman",
+      this.args(["exec", container, ...this.versionCommand]),
+    );
     if (result.code !== 0)
       throw new Error("environment.version_observation_failed");
     return result.stdout.trim();
@@ -149,23 +152,24 @@ export class PodmanAdapter {
   async apply(container: string, target: string) {
     if (!this.updateCommand?.length)
       throw new Error("environment.update_command_missing");
-    const result = await this.runner.run("podman", [
-      "exec",
-      container,
-      ...this.updateCommand,
-      target,
-    ]);
+    const result = await this.runner.run(
+      "podman",
+      this.args(["exec", container, ...this.updateCommand, target]),
+    );
     if (result.code !== 0) throw new Error("environment.update_apply_failed");
   }
   async findByOperation(operationId: string): Promise<string | undefined> {
-    const result = await this.runner.run("podman", [
-      "ps",
-      "--all",
-      "--filter",
-      `label=io.pico.operation-id=${operationId}`,
-      "--format",
-      "{{.ID}}",
-    ]);
+    const result = await this.runner.run(
+      "podman",
+      this.args([
+        "ps",
+        "--all",
+        "--filter",
+        `label=io.pico.operation-id=${operationId}`,
+        "--format",
+        "{{.ID}}",
+      ]),
+    );
     if (result.code !== 0)
       throw new Error("environment.podman_reconcile_failed");
     return result.stdout.trim().split(/\s+/).filter(Boolean)[0];
@@ -209,19 +213,22 @@ export class PodmanAdapter {
           `type=bind,source=${input.releaseCatalogRoot},destination=/opt/pico/releases,ro=true`,
         );
       try {
-        created = await this.runner.run("podman", [
-          "create",
-          "--env-file",
-          envFile,
-          "--name",
-          input.name,
-          "--label",
-          `io.pico.operation-id=${input.operationId}`,
-          "--publish",
-          `127.0.0.1::${port}`,
-          ...mounts,
-          input.image,
-        ]);
+        created = await this.runner.run(
+          "podman",
+          this.args([
+            "create",
+            "--env-file",
+            envFile,
+            "--name",
+            input.name,
+            "--label",
+            `io.pico.operation-id=${input.operationId}`,
+            "--publish",
+            `127.0.0.1::${port}`,
+            ...mounts,
+            input.image,
+          ]),
+        );
       } finally {
         rmSync(secretDirectory, { recursive: true, force: true });
       }
@@ -231,11 +238,10 @@ export class PodmanAdapter {
     const containerId = created.stdout.trim().split(/\s+/)[0]!;
     try {
       if (!(await this.inspect(containerId))) await this.start(containerId);
-      const mapped = await this.runner.run("podman", [
-        "port",
-        containerId,
-        `${port}/tcp`,
-      ]);
+      const mapped = await this.runner.run(
+        "podman",
+        this.args(["port", containerId, `${port}/tcp`]),
+      );
       if (mapped.code !== 0) throw new Error("environment.podman_port_failed");
       const match = mapped.stdout.match(
         /(?:127\.0\.0\.1|0\.0\.0\.0|\[::\]):(\d+)/,
@@ -248,11 +254,10 @@ export class PodmanAdapter {
     }
   }
   async remove(container: string) {
-    const result = await this.runner.run("podman", [
-      "rm",
-      "--force",
-      container,
-    ]);
+    const result = await this.runner.run(
+      "podman",
+      this.args(["rm", "--force", container]),
+    );
     if (result.code !== 0) throw new Error("environment.podman_remove_failed");
   }
   updater(container: string): EnvironmentUpdateAdapter {

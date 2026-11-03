@@ -105,7 +105,7 @@ export class SQLitePersistence implements Persistence {
 
   constructor(
     input: PersistenceOptions | string = {
-      path: ".pico-rewrite/runtime.sqlite",
+      path: "data/runtime/runtime.sqlite",
     },
   ) {
     this.options = typeof input === "string" ? { path: input } : input;
