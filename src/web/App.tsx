@@ -2244,8 +2244,9 @@ export function App({
   }, []);
 
   useEffect(() => {
-    appearance.setThemes(pluginInfo?.themes ?? []);
-  }, [appearance.setThemes, pluginInfo?.themes]);
+    if (!pluginInfo) return;
+    appearance.setThemes(pluginInfo.themes ?? []);
+  }, [appearance.setThemes, pluginInfo]);
 
   useEffect(() => {
     for (const project of projects) {

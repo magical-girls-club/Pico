@@ -35,6 +35,7 @@ export type AppearanceOption = { value: AppearancePreference; label: string };
 export type RecentAppearancePreferences = Record<ResolvedAppearance, ExplicitAppearancePreference | null>;
 
 export const APPEARANCE_STORAGE_KEY = 'pico.appearance';
+const BOOT_THEME_STORAGE_KEY = 'pico.appearance.boot-theme';
 /** Legacy combined history key. New writes use the per-scheme keys below. */
 export const RECENT_APPEARANCE_STORAGE_KEY = 'pico.appearance.recent';
 export const RECENT_APPEARANCE_STORAGE_KEYS: Record<ResolvedAppearance, string> = {
@@ -319,7 +320,7 @@ function pluginThemeAssetUrl(theme: RegisteredThemeContribution | undefined, ass
   const pluginId = encodeURIComponent(theme.pluginId);
   const entry = encodeURIComponent(asset.entry);
   const path = asset.path.split('/').map((segment) => encodeURIComponent(segment)).join('/');
-  return `/_pico/plugin-ui/${pluginId}/${entry}/current/${path}`;
+  return `/_pico/plugin-ui/${pluginId}/${entry}/${path}`;
 }
 
 export function pluginThemeBackgroundUrl(theme: RegisteredThemeContribution | undefined): string | undefined {
@@ -422,6 +423,29 @@ function readAppearancePreference(): AppearancePreference {
   }
 }
 
+function readBootTheme(preference: AppearancePreference): RegisteredThemeContribution[] {
+  if (preference === 'system' || BUILT_IN_THEMES.some((theme) => theme.id === preference)) return [];
+  try {
+    const stored = typeof window === 'undefined' ? null : window.localStorage.getItem(BOOT_THEME_STORAGE_KEY);
+    if (!stored) return [];
+    const parsed: unknown = JSON.parse(stored);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || (parsed as Record<string, unknown>).id !== preference) return [];
+    return normalizePluginThemes([parsed]).filter((theme) => theme.id === preference);
+  } catch {
+    return [];
+  }
+}
+
+function persistBootTheme(theme: RegisteredThemeContribution | undefined): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (theme) window.localStorage.setItem(BOOT_THEME_STORAGE_KEY, JSON.stringify(theme));
+    else window.localStorage.removeItem(BOOT_THEME_STORAGE_KEY);
+  } catch {
+    // Keep the selected appearance for this session when browser storage is unavailable.
+  }
+}
+
 function persistAppearancePreference(preference: AppearancePreference): void {
   try {
     if (typeof window !== 'undefined') window.localStorage.setItem(APPEARANCE_STORAGE_KEY, preference);
@@ -466,7 +490,14 @@ function applyAppearance(
   priorInlineVariables: Map<string, { value: string; priority: string }>,
 ): void {
   if (typeof document === 'undefined') return;
+  persistBootTheme(pluginTheme);
   const root = document.documentElement;
+  if (root.getAttribute('data-pico-boot-theme') === 'true') {
+    for (const name of Array.from(root.style)) {
+      if (name.startsWith('--pico-')) root.style.removeProperty(name);
+    }
+    root.removeAttribute('data-pico-boot-theme');
+  }
   root.setAttribute('data-pico-theme', themeId);
   root.setAttribute('data-pico-color-scheme', resolved);
   root.setAttribute(BOOT_PREFERENCE_ATTRIBUTE, preference);
@@ -499,7 +530,7 @@ const AppearanceContext = createContext<AppearanceContextValue | null>(null);
 export function AppearanceProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState(readAppearancePreference);
   const [systemDark, setSystemDark] = useState(readSystemDark);
-  const [themes, setThemesState] = useState<RegisteredThemeContribution[]>([]);
+  const [themes, setThemesState] = useState<RegisteredThemeContribution[]>(() => readBootTheme(preference));
   const [recentPreferences, setRecentPreferences] = useState(readRecentAppearancePreferences);
   const recentPreferencesRef = useRef(recentPreferences);
   const priorInlineVariables = useRef(new Map<string, { value: string; priority: string }>());

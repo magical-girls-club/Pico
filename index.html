@@ -4,10 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#f5f7f4" />
+    <link rel="stylesheet" href="/src/web/styles.css" />
+    <link rel="stylesheet" href="/pico-plugin-ui.css" />
     <script>
       (() => {
         const key = 'pico.appearance';
+        const bootThemeKey = 'pico.appearance.boot-theme';
         let preference = 'pico.light';
+        let bootTheme = null;
         try {
           const stored = localStorage.getItem(key);
           if (
@@ -17,6 +21,15 @@
             stored === 'pico.dark-legacy' ||
             (typeof stored === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}:[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(stored))
           ) preference = stored;
+          const cached = localStorage.getItem(bootThemeKey);
+          const parsed = cached ? JSON.parse(cached) : null;
+          if (
+            parsed && typeof parsed === 'object' && !Array.isArray(parsed) &&
+            parsed.id === preference &&
+            typeof parsed.pluginId === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(parsed.pluginId) &&
+            parsed.id.startsWith(parsed.pluginId + ':') &&
+            (parsed.appearance === 'light' || parsed.appearance === 'dark')
+          ) bootTheme = parsed;
         } catch {
           // Use the light default when browser storage is unavailable.
         }
@@ -26,18 +39,46 @@
         } catch {
           systemDark = false;
         }
-        const theme = preference === 'pico.dark' || preference === 'pico.dark-legacy' || (preference === 'system' && systemDark) ? 'dark' : 'light';
-        const themeId = preference === 'pico.dark' || preference === 'pico.dark-legacy' || preference === 'pico.light' ? preference : theme === 'dark' ? 'pico.dark' : 'pico.light';
+        const theme = bootTheme?.appearance || (preference === 'pico.dark' || preference === 'pico.dark-legacy' || (preference === 'system' && systemDark) ? 'dark' : 'light');
+        const themeId = bootTheme?.id || (preference === 'pico.dark' || preference === 'pico.dark-legacy' || preference === 'pico.light' ? preference : theme === 'dark' ? 'pico.dark' : 'pico.light');
         const root = document.documentElement;
         root.setAttribute('data-pico-theme', themeId);
         root.setAttribute('data-pico-color-scheme', theme);
         root.setAttribute('data-pico-appearance-preference', preference);
         root.style.colorScheme = theme;
+        if (bootTheme && bootTheme.variables && typeof bootTheme.variables === 'object' && !Array.isArray(bootTheme.variables)) {
+          const computed = getComputedStyle(root);
+          const entries = Object.entries(bootTheme.variables).slice(0, 1024);
+          for (const [name, value] of entries) {
+            if (
+              /^--pico-[a-z0-9-]{1,120}$/.test(name) && name !== '--pico-theme-background-image' &&
+              typeof value === 'string' && value.length > 0 && value.length <= 256 && value.trim() === value &&
+              !/(?:url|var|expression)\s*\(|javascript\s*:/i.test(value) &&
+              !/[;{}\\\u0000-\u001f\u007f<>]/.test(value) && /^[a-zA-Z0-9#(),.%+/'"\s-]+$/.test(value) &&
+              computed.getPropertyValue(name).trim() !== ''
+            ) root.style.setProperty(name, value);
+          }
+        }
+        const background = bootTheme?.background;
+        if (
+          background && typeof background.entry === 'string' && /^[a-z0-9][a-z0-9._-]{0,127}$/.test(background.entry) &&
+          typeof background.path === 'string' && background.path.length <= 256 &&
+          !background.path.startsWith('/') && !background.path.includes('\\') &&
+          !background.path.split('/').some((segment) => !segment || segment === '.' || segment === '..') &&
+          /^[a-zA-Z0-9._/-]+$/.test(background.path) &&
+          getComputedStyle(root).getPropertyValue('--pico-theme-background-image').trim() !== ''
+        ) {
+          const pluginId = encodeURIComponent(bootTheme.pluginId);
+          const entry = encodeURIComponent(background.entry);
+          const path = background.path.split('/').map(encodeURIComponent).join('/');
+          root.style.setProperty('--pico-theme-background-image', `url("/_pico/plugin-ui/${pluginId}/${entry}/${path}")`);
+        }
+        if (bootTheme) root.setAttribute('data-pico-boot-theme', 'true');
         const themeColor = document.querySelector('meta[name="theme-color"]');
-        if (themeColor) themeColor.setAttribute('content', themeId === 'pico.dark-legacy' ? '#171f1a' : theme === 'dark' ? '#1b2024' : '#f5f7f4');
+        const pageBackground = bootTheme?.variables?.['--pico-page-bg'];
+        if (themeColor) themeColor.setAttribute('content', typeof pageBackground === 'string' && /^#[\da-f]{3,8}$/i.test(pageBackground) ? pageBackground : themeId === 'pico.dark-legacy' ? '#171f1a' : theme === 'dark' ? '#1b2024' : '#f5f7f4');
       })();
     </script>
-    <link rel="stylesheet" href="/pico-plugin-ui.css" />
     <title>Pico</title>
   </head>
   <body>
