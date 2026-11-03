@@ -2,7 +2,7 @@
 
 `rewrite-11-03` 分支包含新的 Runtime、Context、通用 Executor、环境管理、插件和 Web 服务。WebUI 使用原有布局、样式与主题资源；数据交换通过新的公开契约适配。
 
-旧代码和历史设计文档可在本地 `main` 分支查看；文档中的 `main:<path>` 可用 `git show main:<path>` 查看。旧运行数据和需要保留的部署状态位于[本地私有归档](archive/legacy-20261103T040538Z/)。`archive/` 和 `data/` 均由 Git 忽略。新版运行数据默认写入 `data/runtime/`，不读取、迁移或兼容旧数据库。本分支未替换生产服务，旧 Runtime 已按要求停止。
+旧代码和历史设计文档可在本地 `main` 分支查看；文档中的 `main:<path>` 可用 `git show main:<path>` 查看。旧运行数据和需要保留的部署状态位于[本地私有归档](archive/legacy-20261103T040538Z/)。`archive/` 和 `data/` 均由 Git 忽略。新版运行数据默认写入 `data/runtime/`，不读取、迁移或兼容旧数据库。
 
 ## 本地运行
 

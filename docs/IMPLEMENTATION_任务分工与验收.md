@@ -30,7 +30,7 @@
 - E/R/W/P/M 的新实现与根应用整合已完成；运行入口为 `src/server/main.ts`，独立 Agent 入口为 `src/executor/main.ts`。
 - 最终完整构建通过；开启全部本地 socket/子进程测试开关的全量回归为 **57 个测试文件、187 项通过、0 项跳过**。
 - 浏览器完成了模拟 Provider 配置、Chat 创建/发送、命令选择执行、Host 拉起、单次审批、工具输出、模型输入详情、重启后已完成未 ACK 结果交接，以及桌面/390×844 移动端检查。64 个 Web CSS 文件与 reference 的样式内容一致（一个原文件仅移除结尾空行）。
-- 本机实测为 Linux、Node.js 26.13.0。没有执行生产发布；真实 Podman、远端 Windows、QQ 账号、真实 Provider/OAuth 的验收范围见下文。
+- 本机实测为 Linux、Node.js 26.13.0。没有执行完整生产发布流程；新版 Runtime 的启动与在线检查记录见下文。真实 Podman、远端 Windows、QQ 账号、真实 Provider/OAuth 的验收范围见下文。
 
 ## 2026-11-03 停机与数据归档
 
@@ -38,6 +38,12 @@
 - 旧代码和历史设计文档在本地 `main` 分支。`archive/legacy-20261103T040538Z/` 保留旧运行数据快照、预览数据库和部署状态；重复源码/文档以及可重建的 dist、插件 bundle 和旧部署 bundle 已清理。清理后的 manifest 包含 558 个文件，其中旧 data 快照 556 个文件；4 个 SQLite 数据库通过 `quick_check`，三份旧运行数据库与归档副本逻辑内容一致。`archive/` 和 `data/` 均由 Git 忽略，不提交归档数据或凭据。
 - 根 `data/` 中原有的旧数据库及 WAL/SHM、Executor 文件和日志、Podman 配置与插件预览目录现已清理；对应可恢复快照保存在 `archive/legacy-20261103T040538Z/data/`。外部工作目录、卷及共享 Podman graphroot 原地保留，不声称已包含于仓库归档。新版默认状态根是 `data/runtime/`，首次启动时与旧数据分开创建。
 - W 首次 UI 构建曾写入旧忽略产物 `dist/client-build`；旧版 `dist/` 已整体移入私有归档。当前构建统一使用 `dist/`，通过源码即可重建。
+
+## 2026-11-03 新版 Runtime 启动
+
+- `npm run build` 成功；Vite 提示主 JavaScript bundle 超过 500 kB，未影响构建。新版 Runtime 已通过用户级 transient systemd unit `pico-runtime-rewrite.service` 启动，监听 Tailscale 地址 `100.64.209.124:4173`。用户 systemd 管理器中原有访问令牌为 64 字节，仅在内存中交接，没有写入日志或命令行。
+- 启动后确认 unit `active/running`、监听 PID `2083722`、进程环境中的令牌长度为 64 字节，`GET /` 返回 HTTP 200。首次启动创建了 `data/runtime/` 下的新格式数据库和密钥文件；未读取归档旧数据库。
+- 这是 transient unit，不是持久 unit 文件；当前没有配置开机自启或失败自动重启。日志可用 `journalctl --user -u pico-runtime-rewrite.service` 查看。此次只确认进程、监听和 Web 根页面，不代表已完成登录、Provider、Thread、Executor 或完整生产发布验收。
 
 
 ## 分层交付与建议审阅顺序
