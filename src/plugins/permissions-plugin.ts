@@ -46,14 +46,6 @@ export class PermissionsPlugin {
         contributions: [{ kind: "panel", id: "permissions" }],
       },
       contributions: {
-        panels: [
-          {
-            id: "permissions",
-            label: "Permissions",
-            placement: "settings",
-            schema: { type: "object", additionalProperties: false },
-          },
-        ],
         ui: [
           {
             entryId: "webui",
@@ -98,15 +90,6 @@ export class PermissionsPlugin {
             component: "PermissionResultActions",
             placement: "tool-result-actions",
             supportsPopover: true,
-          },
-          {
-            entryId: "webui",
-            entry: "webui",
-            entrypoint: "index.html",
-            id: "PermissionsPage",
-            label: "Permissions",
-            placement: "settings",
-            page: { id: "permissions", group: "Security" },
           },
         ],
       },

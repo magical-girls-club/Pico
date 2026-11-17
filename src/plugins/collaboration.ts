@@ -198,15 +198,6 @@ export class CollaborationPlugin {
               "read_thread_history",
             ],
           },
-          {
-            entryId: "webui",
-            entry: "webui",
-            entrypoint: "index.html",
-            id: "collaboration",
-            label: "Collaboration",
-            placement: "settings",
-            page: { id: "collaboration", group: "Threads" },
-          },
         ],
       },
     };

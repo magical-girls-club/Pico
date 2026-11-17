@@ -404,6 +404,7 @@ export interface PluginUiContribution {
   command?: string;
   providers?: string[];
   providerType?: string;
+  /** Navigable plugin page; thread-bound UI should use a thread slot instead. */
   page?: { id: string; group?: string; externalAuthOrigins?: string[] };
   pipeline?: Array<{ stage: string; order: number }>;
 }
