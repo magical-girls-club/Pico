@@ -117,7 +117,6 @@
   font-size: var(--pico-model-selection-parameter-note-font-size);
 }
 .model-selection-primary-in-more,
-.model-selection-mobile-temperature,
 .model-selection-more-mobile-only {
   display: none;
 }
@@ -238,7 +237,6 @@
     display: none;
   }
   .model-selection-primary-in-more,
-  .model-selection-mobile-temperature,
   .model-selection-more-mobile-only {
     display: inline-flex;
   }

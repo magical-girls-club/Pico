@@ -515,27 +515,6 @@ export function ModelSelection({
           <button type="button" onClick={onRetrySelection}>Retry</button>
         </span>
       ) : null}
-      {convenient && selectedAdapter?.temperature.supported ? (
-        <label className="model-selection-inline-parameter">
-          <span>Temperature</span>
-          <input
-            aria-label="Temperature"
-            type="number"
-            value={
-              selectedAdapter.temperature.fixedValue === undefined
-                ? temperatureDraft
-                : String(selectedAdapter.temperature.fixedValue)
-            }
-            step={selectedAdapter.temperature.step ?? 'any'}
-            disabled={saving || selectedAdapter.temperature.fixedValue !== undefined}
-            min={selectedAdapter.temperature.min}
-            max={selectedAdapter.temperature.max}
-            placeholder="Default"
-            onChange={(event) => setTemperatureDraft(event.target.value)}
-            onBlur={() => saveTemperature(temperatureDraft)}
-          />
-        </label>
-      ) : null}
       {convenient &&
         primaryControls.map((control) => (
           <ParameterField
@@ -587,7 +566,7 @@ export function ModelSelection({
                   ))}
                   {selectedAdapter?.temperature.supported ? (
                     <>
-                      <label className="model-selection-parameter model-selection-mobile-temperature">
+                      <label className="model-selection-parameter">
                         <span>Temperature</span>
                         <input
                           type="number"
@@ -607,7 +586,7 @@ export function ModelSelection({
                       </label>
                       <p className="model-selection-parameter-note">
                         {selectedAdapter.temperature.description ??
-                          'Temperature is available beside the model selector.'}
+                          'Sampling temperature sent with the model request.'}
                       </p>
                     </>
                   ) : null}

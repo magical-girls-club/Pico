@@ -26,6 +26,59 @@ const requiredScope = "chatgpt.tokens.use.direct",
   scopes =
     "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
 const modelSchema = { type: "object", additionalProperties: true };
+const basicEfforts = ["auto", "low", "medium", "high"] as const;
+const fullEfforts = [
+  "auto",
+  "none",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+const flagshipEfforts = [
+  "auto",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+function reasoningEfforts(model: string): string[] {
+  const slug = model.toLowerCase();
+  if (/^gpt-6-astra(?:-|$)/.test(slug) || /^gpt-6\.1-sol(?:-|$)/.test(slug))
+    return [...flagshipEfforts];
+  if (
+    /^gpt-6-(?:sol|luna)(?:-|$)/.test(slug) ||
+    /^gpt-6\.1-terra(?:-|$)/.test(slug) ||
+    /^gpt-5\.6-(?:sol|terra|luna)(?:-|$)/.test(slug)
+  )
+    return [...fullEfforts];
+  return [...basicEfforts];
+}
+const chatGptControls = (model: string) => [
+  {
+    id: "reasoningEffort",
+    label: "Reasoning",
+    type: "select" as const,
+    choices: reasoningEfforts(model),
+    choiceLabels: Object.fromEntries(
+      reasoningEfforts(model).map((value) => [
+        value,
+        value === "auto" ? "Auto" : value[0]!.toUpperCase() + value.slice(1),
+      ]),
+    ),
+    group: "primary",
+    defaultValue: "auto",
+  },
+  {
+    id: "fastMode",
+    label: "Fast mode",
+    type: "boolean" as const,
+    group: "primary",
+    defaultValue: false,
+  },
+];
 type Credential = {
   clientId: string;
   accessToken: string;
@@ -118,6 +171,46 @@ export class ChatGptPlanPlugin {
             protocols: ["responses"],
             parameterSchema: { type: "object", additionalProperties: true },
             controls: [],
+            controlsForModel: (model) => chatGptControls(model.name),
+            selectionToParameters: (options, model) => {
+              const candidate =
+                typeof options.reasoningEffort === "string"
+                  ? options.reasoningEffort
+                  : "auto";
+              const effort = reasoningEfforts(model?.name ?? "").includes(
+                candidate,
+              )
+                ? candidate
+                : "auto";
+              return {
+                reasoning: {
+                  summary: "auto",
+                  ...(effort !== "auto" ? { effort } : {}),
+                },
+                ...(options.fastMode === true
+                  ? { service_tier: "priority" }
+                  : {}),
+              };
+            },
+            selectionFromParameters: (parameters, model) => {
+              const reasoning = parameters.reasoning;
+              const candidate =
+                reasoning &&
+                typeof reasoning === "object" &&
+                !Array.isArray(reasoning) &&
+                typeof reasoning.effort === "string"
+                  ? reasoning.effort
+                  : "auto";
+              const effort = reasoningEfforts(model?.name ?? "").includes(
+                candidate,
+              )
+                ? candidate
+                : "auto";
+              return {
+                reasoningEffort: effort,
+                fastMode: parameters.service_tier === "priority",
+              };
+            },
             temperature: {
               supported: false,
               description: "ChatGPT Responses does not expose temperature.",

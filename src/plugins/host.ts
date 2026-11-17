@@ -28,6 +28,39 @@ interface Published {
   active: number;
   enabled: boolean;
 }
+function copyContributions(
+  contributions: PluginCatalogContribution,
+  includeModelAdapterHooks: boolean,
+): PluginCatalogContribution {
+  const { modelAdapters, ...otherContributions } = contributions;
+  return {
+    ...structuredClone(otherContributions),
+    ...(modelAdapters
+      ? {
+          modelAdapters: modelAdapters.map((adapter) => {
+            const {
+              controlsForModel,
+              selectionToParameters,
+              selectionFromParameters,
+              ...serializable
+            } = adapter;
+            return {
+              ...structuredClone(serializable),
+              ...(includeModelAdapterHooks
+                ? {
+                    ...(controlsForModel ? { controlsForModel } : {}),
+                    ...(selectionToParameters ? { selectionToParameters } : {}),
+                    ...(selectionFromParameters
+                      ? { selectionFromParameters }
+                      : {}),
+                  }
+                : {}),
+            };
+          }),
+        }
+      : {}),
+  };
+}
 export interface PluginView {
   pluginId: string;
   pluginVersion: string;
@@ -347,7 +380,7 @@ export class PluginHost implements PluginHostPort {
         capabilities: [...p.runtime.manifest.capabilities],
         stateSchemas: structuredClone(p.runtime.manifest.stateSchemas),
         modelCalls: structuredClone(p.runtime.manifest.modelCalls ?? []),
-        contributions: structuredClone(p.runtime.contributions ?? {}),
+        contributions: copyContributions(p.runtime.contributions ?? {}, false),
         tools: (p.runtime.manifest.tools ?? []).map((t) => ({
           toolId: t.descriptor.toolId,
           name: t.descriptor.name,
@@ -565,7 +598,7 @@ export class PluginHost implements PluginHostPort {
           ? [
               {
                 ownerPluginId: p.runtime.manifest.pluginId,
-                contributions: structuredClone(p.runtime.contributions),
+                contributions: copyContributions(p.runtime.contributions, true),
               },
             ]
           : [],

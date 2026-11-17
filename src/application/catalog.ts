@@ -100,7 +100,13 @@ export class ModelCatalog implements ModelCatalogPort {
             label: adapter.label,
             owner: ownerPluginId,
             description: adapter.description,
-            controls: adapter.controls.map((control) => ({
+            controls: (
+              adapter.controlsForModel?.({
+                id: target.model.id,
+                name: target.model.name,
+                protocol: target.model.protocol,
+              }) ?? adapter.controls
+            ).map((control) => ({
               id: control.id,
               label: control.label,
               type: control.type === "select" ? "string" : control.type,
@@ -160,6 +166,25 @@ export class ModelCatalog implements ModelCatalogPort {
     };
   }
   viewSelection(selection: ModelSelection): CatalogSelection {
+    const { models } = this.catalog();
+    const model = models.find(
+      (item) =>
+        item.instance.id === selection.instanceId &&
+        item.model.id === selection.modelId,
+    )?.model;
+    const adapter = this.plugins
+      .catalogContributions()
+      .flatMap(({ contributions }) => contributions.modelAdapters ?? [])
+      .find((item) => item.id === selection.adapterId);
+    const adapterTarget = model
+      ? { id: model.id, name: model.name, protocol: model.protocol }
+      : undefined;
+    const storedOptions = (
+      selection.parameters.options &&
+      typeof selection.parameters.options === "object"
+        ? selection.parameters.options
+        : {}
+    ) as CatalogSelection["parameters"]["options"];
     return {
       modelId: this.modelId(selection.instanceId, selection.modelId),
       adapterId: selection.adapterId,
@@ -167,10 +192,11 @@ export class ModelCatalog implements ModelCatalogPort {
         ...(typeof selection.parameters.temperature === "number"
           ? { temperature: selection.parameters.temperature }
           : {}),
-        options: (selection.parameters.options &&
-        typeof selection.parameters.options === "object"
-          ? selection.parameters.options
-          : {}) as CatalogSelection["parameters"]["options"],
+        options:
+          adapter?.selectionFromParameters?.(
+            selection.parameters,
+            adapterTarget,
+          ) ?? storedOptions,
       },
     };
   }
@@ -196,8 +222,17 @@ export class ModelCatalog implements ModelCatalogPort {
         "Selected model is not available.",
       );
     const options = input.parameters?.options ?? {};
+    const adapter = this.plugins
+      .catalogContributions()
+      .flatMap(({ contributions }) => contributions.modelAdapters ?? [])
+      .find((item) => item.id === input.adapterId);
+    const adapterTarget = {
+      id: model.model.id,
+      name: model.model.name,
+      protocol: model.model.protocol,
+    };
     const parameters = {
-      ...options,
+      ...(adapter?.selectionToParameters?.(options, adapterTarget) ?? options),
       ...(typeof input.parameters?.temperature === "number"
         ? { temperature: input.parameters.temperature }
         : {}),

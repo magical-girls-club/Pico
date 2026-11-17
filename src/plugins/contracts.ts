@@ -364,6 +364,11 @@ export interface ModelParameterControl {
   defaultValue?: import("../contracts/common.js").JsonValue;
   choiceLabels?: Record<string, string>;
 }
+export interface ModelAdapterControlTarget {
+  id: string;
+  name: string;
+  protocol: "chat-completions" | "responses";
+}
 export interface ModelAdapterContribution {
   id: string;
   label: string;
@@ -371,6 +376,17 @@ export interface ModelAdapterContribution {
   protocols: Array<"chat-completions" | "responses">;
   parameterSchema: JsonObject;
   controls: ModelParameterControl[];
+  controlsForModel?: (
+    model: ModelAdapterControlTarget,
+  ) => ModelParameterControl[];
+  selectionToParameters?: (
+    options: Record<string, string | number | boolean>,
+    model?: ModelAdapterControlTarget,
+  ) => JsonObject;
+  selectionFromParameters?: (
+    parameters: JsonObject,
+    model?: ModelAdapterControlTarget,
+  ) => Record<string, string | number | boolean>;
   temperature: {
     supported: boolean;
     min?: number;
