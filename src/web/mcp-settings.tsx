@@ -167,7 +167,7 @@ export function updateMcpHttpUrlDraft(
 
 export function localStartRequestBody(server: Pick<McpServerView, 'executionFingerprint'>) {
   if (!server.executionFingerprint) throw new Error('The local execution confirmation fingerprint is missing.');
-  return { confirmLocalExecution: true as const, executionFingerprint: server.executionFingerprint };
+  return { confirmExecutionFingerprint: server.executionFingerprint };
 }
 
 export function McpPrivateNetworkAccessControl({
