@@ -128,6 +128,19 @@ export class EnvironmentManager {
     };
   }
 
+  secretReferences(): string[] {
+    return [
+      ...this.configs
+        .list()
+        .flatMap((item) => (item.value.tokenRef ? [item.value.tokenRef] : [])),
+      ...this.provisions
+        .list<ProvisionRecord>()
+        .flatMap((item) =>
+          item.value.config.tokenRef ? [item.value.config.tokenRef] : [],
+        ),
+    ];
+  }
+
   async createContainer(
     context: CommandContext,
     input: CreateManagedContainer,

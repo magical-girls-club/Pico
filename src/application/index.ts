@@ -211,6 +211,7 @@ export async function createApplication(options: ApplicationOptions = {}) {
       ...(options.fetch ? { executorFetch: options.fetch } : {}),
       resolveSecret: async (ref, revision) =>
         (await rawSecrets.resolve(ref, revision)).value,
+      putSecretIfAbsent: (key, value) => rawSecrets.putIfAbsent(key, value),
       ...(options.containerImage
         ? { containerImage: options.containerImage }
         : {}),
@@ -710,11 +711,7 @@ export async function createApplication(options: ApplicationOptions = {}) {
               ...state.executorConnections
                 .list()
                 .flatMap((item) => (item.secretRef ? [item.secretRef] : [])),
-              ...environments.configs
-                .list()
-                .flatMap((item) =>
-                  item.value.tokenRef ? [item.value.tokenRef] : [],
-                ),
+              ...environments.secretReferences(),
             ]);
           } catch {
             /* The reliable owners retain failed cleanup for the next cycle. */

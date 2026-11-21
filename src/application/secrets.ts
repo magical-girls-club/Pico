@@ -127,6 +127,31 @@ export class SecretStore {
     return this.write(ref, value);
   }
 
+  putIfAbsent(key: string, value: string): { ref: string; revision: string } {
+    if (!key || key.length > 512)
+      throw new DomainError(
+        "validation",
+        "secret.input",
+        "Invalid secret input.",
+      );
+    if (!value || Buffer.byteLength(value) > 64 * 1024)
+      throw new DomainError(
+        "validation",
+        "secret.input",
+        "Invalid secret input.",
+      );
+    const ref = `secret:${createHash("sha256").update(key).digest("hex")}`;
+    this.ensureOpen();
+    return this.persistence.transaction(() => {
+      const head = this.getHead(ref);
+      if (head && !head.revoked && this.getRevision(ref, head.revision)) {
+        this.touchHead(head);
+        return { ref, revision: String(head.revision) };
+      }
+      return this.write(ref, value);
+    });
+  }
+
   replace(
     ref: string,
     expectedRevision: string,

@@ -1,4 +1,5 @@
 import { mkdirSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { join, resolve } from "node:path";
 import type {
   CommandContext,
@@ -64,6 +65,10 @@ export class ThreadLifecycle implements ThreadLifecyclePort {
         ref: string,
         revision?: string,
       ) => Promise<string | undefined>;
+      putSecretIfAbsent?: (
+        key: string,
+        value: string,
+      ) => { ref: string; revision: string };
       executorFetch?: typeof fetch;
     },
   ) {}
@@ -371,12 +376,24 @@ export class ThreadLifecycle implements ThreadLifecyclePort {
             );
           mkdirSync(workspacePath, { recursive: true, mode: 0o700 });
           envId = bindingId;
+          const credential = this.dependencies.putSecretIfAbsent?.(
+            `managed-container/${sha256(bindingId).value}`,
+            randomBytes(32).toString("base64url"),
+          );
+          if (!credential)
+            throw new DomainError(
+              "unavailable",
+              "secret.store_unavailable",
+              "The Executor credential store is unavailable.",
+            );
           await environments.createContainer(child(ctx, "environment"), {
             id: envId,
             label: project?.name ?? "Container",
             image: this.dependencies.containerImage,
             workspacePath,
             workspaceId: envId,
+            tokenRef: credential.ref,
+            credentialRevision: credential.revision,
             updateCommand: [],
             versionCommand: ["node", "/opt/pico/main.mjs", "--version"],
           });
