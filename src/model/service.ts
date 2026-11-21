@@ -1264,7 +1264,7 @@ export class ModelService implements ModelPort, PluginModelRegistrationsPort {
         );
       }
       let refreshed = false;
-      if (instance.credentialRef && !authorization)
+      if (!activeAdapter && instance.credentialRef && !authorization)
         throw new Error("model.credential_unavailable");
       const maxRetries = instance.typeId === "chatgpt-plan" ? 5 : 0;
       let result: ModelCompletion | undefined;
