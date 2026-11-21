@@ -74,7 +74,10 @@ export class PermissionService implements PermissionServicePort {
   ) {
     this.repo = persistence.owner("permissions");
   }
-  check(call: FixedToolCall): PermissionCheck {
+  check(
+    call: FixedToolCall,
+    options: { allowAsk?: boolean } = {},
+  ): PermissionCheck {
     if (
       call.tool.target.kind === "mcp" &&
       this.repo.get<boolean>(`mcp-server/${call.tool.target.serverId}`)
@@ -131,6 +134,11 @@ export class PermissionService implements PermissionServicePort {
       return {
         kind: "allow",
         grantId: `policy:${scope.entityId}:${explicit?.toolId ?? call.tool.source}`,
+      };
+    if (policy === "ask" && options.allowAsk)
+      return {
+        kind: "allow",
+        grantId: `scoped:${scope.entityId}:${call.tool.toolId}`,
       };
     const grant = this.repo
       .list<{

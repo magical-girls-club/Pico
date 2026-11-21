@@ -43,6 +43,8 @@ export interface IntegrationsService {
   qq: QqPort & {
     configureWithContext: QqAdapter["configureWithContext"];
     configuration: QqAdapter["configuration"];
+    promptAddition: QqAdapter["promptAddition"];
+    allowsMcpTool: QqAdapter["allowsMcpTool"];
     close(): Promise<void>;
   };
   status(): unknown;
@@ -71,17 +73,19 @@ export function createIntegrations(
       ? { webSocketFactory: options.webSocketFactory }
       : {}),
   });
-  void qq.start();
   for (const row of options.persistence
     .owner("integration-mcp")
     .list<import("./mcp.js").McpConfig>("server/"))
     if (row.value.autoStart && row.value.desiredRunning !== false)
       void mcp
         .start(
-          options.commandContext(`mcp-autostart:${row.value.id}`, {
-            kind: "runtime",
-            principalId: "pico",
-          }),
+          options.commandContext(
+            `mcp-autostart:${row.value.id}:${crypto.randomUUID()}`,
+            {
+              kind: "runtime",
+              principalId: "pico",
+            },
+          ),
           row.value.id,
           row.value.transport === "stdio"
             ? {
@@ -91,6 +95,7 @@ export function createIntegrations(
             : {},
         )
         .catch(() => {});
+  void qq.start();
   return {
     mcp,
     qq,

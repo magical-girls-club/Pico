@@ -99,7 +99,10 @@ export interface PluginAuxModel {
   }): Promise<import("../contracts/model.js").ModelCompletion>;
 }
 export interface PermissionServicePort {
-  check(call: FixedToolCall): PermissionCheck;
+  check(
+    call: FixedToolCall,
+    options?: { allowAsk?: boolean },
+  ): PermissionCheck;
   waitForDecision?(
     approvalId: string,
     signal: AbortSignal,

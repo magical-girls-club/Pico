@@ -242,6 +242,43 @@ export class QqAdapter implements QqPort {
       hasAccessToken: !!c.accessTokenRef,
     };
   }
+  promptAddition(
+    threadId: string,
+    availableMcpTools: string[] = [],
+  ): string | undefined {
+    const config = this.repo.get<QqConfig>("config")?.value;
+    if (!config?.snowlumaServerId) return;
+    const route = this.repo
+      .list<EventReceipt>("event/")
+      .map((row) => row.value.route)
+      .find(
+        (candidate) =>
+          candidate?.threadId === threadId &&
+          candidate.projectId === config.projectId,
+      );
+    if (!route) return;
+    const target = route.replyTarget;
+    const destination =
+      target.messageType === "group"
+        ? `QQ 群 ${String(target.groupId ?? route.chatId)}`
+        : `QQ 私聊 ${String(target.userId ?? route.chatId)}`;
+    return [
+      "本轮消息来自绑定的 QQ 对话。",
+      `目标是 ${destination}；只能通过已选 SnowLuma MCP 服务器 ${config.snowlumaServerId} 的工具向这个目标发送消息。`,
+      ...(availableMcpTools.length
+        ? [`当前可用的该服务器工具：${availableMcpTools.join(", ")}。`]
+        : []),
+      "判断是否需要回复；需要时先用 MCP 文档工具核对动作名称与参数，再调用名称对应 invoke_action 的工具执行发送。不要只在 Pico Thread 中给出回复，也不要把模型最终答复自动转发。若无需回复，则不调用发送动作并结束。",
+    ].join("\n");
+  }
+  allowsMcpTool(threadId: string, serverId: string): boolean {
+    const config = this.repo.get<QqConfig>("config")?.value;
+    if (!config || config.snowlumaServerId !== serverId) return false;
+    return this.repo.list<EventReceipt>("event/").some(({ value }) =>
+      value.route?.threadId === threadId &&
+      value.route.projectId === config.projectId,
+    );
+  }
   secretReferences(): string[] {
     const ref = this.repo.get<QqConfig>("config")?.value.accessTokenRef;
     return ref ? [ref] : [];

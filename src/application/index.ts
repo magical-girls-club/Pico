@@ -196,6 +196,12 @@ export async function createApplication(options: ApplicationOptions = {}) {
         (descriptor.target.kind !== "runtime" ||
           !host?.ownsToolHandler(descriptor.target.handlerId) ||
           host.pluginToolEnabled(descriptor.target.handlerId)),
+      allowAsk: (call) =>
+        call.tool.target.kind === "mcp" &&
+        integrations?.qq.allowsMcpTool(
+          call.threadId,
+          call.tool.target.serverId,
+        ) === true,
     });
     const lifecycle = new ThreadLifecycle({
       persistence,
@@ -464,6 +470,7 @@ export async function createApplication(options: ApplicationOptions = {}) {
     services.commands = host.commandPort;
     cleanup.push(() => host.close());
     const builtins = createBuiltinPlugins(services, permissions);
+    const baseProjection = builtins.projection(host);
     runtime = new ThreadCoordinator({
       persistence,
       autoStart: false,
@@ -487,7 +494,39 @@ export async function createApplication(options: ApplicationOptions = {}) {
           executor,
           toolOperations,
         ),
-        projection: builtins.projection(host),
+        projection: {
+          async project(input) {
+            const projection = await baseProjection.project(input);
+            const qqConfiguration = integrations.qq.configuration();
+            const serverId =
+              typeof qqConfiguration?.snowlumaServerId === "string"
+                ? qqConfiguration.snowlumaServerId
+                : undefined;
+            const availableMcpTools = serverId
+              ? dispatcher
+                  .listRegistered()
+                  .filter(
+                    (tool) =>
+                      tool.target.kind === "mcp" &&
+                      tool.target.serverId === serverId,
+                  )
+                  .map((tool) => tool.name)
+              : [];
+            const qqAddition = integrations.qq.promptAddition(
+              input.threadId,
+              availableMcpTools,
+            );
+            return qqAddition
+              ? {
+                  ...projection,
+                  systemAdditions: [
+                    ...projection.systemAdditions,
+                    qqAddition,
+                  ],
+                }
+              : projection;
+          },
+        },
         continuation: builtins.continuation,
         ...("beforePrimaryModel" in builtins
           ? { beforePrimaryModel: builtins.beforePrimaryModel }

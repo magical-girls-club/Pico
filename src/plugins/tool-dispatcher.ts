@@ -45,6 +45,9 @@ export interface ToolAdapterPort {
     descriptor: ToolDescriptor,
     defaultVisible: boolean,
   ): boolean;
+  allowAsk?(
+    call: FixedToolCall,
+  ): boolean;
 }
 export function bindPluginTools(
   adapter: ToolAdapterPort,
@@ -376,7 +379,10 @@ export class ToolDispatcher implements ToolDispatchPort {
         reason: "cancelled before dispatch",
         effectCertainty: "none",
       };
-    let permission = this.permissions.check(call);
+    const permissionOptions = this.adapters.allowAsk?.(call)
+      ? { allowAsk: true }
+      : undefined;
+    let permission = this.permissions.check(call, permissionOptions);
     if (permission.kind === "pending") {
       await this.permissions.autoReview?.(call, permission.approvalId, signal);
       if (signal.aborted)
@@ -385,7 +391,7 @@ export class ToolDispatcher implements ToolDispatchPort {
           reason: "approval review cancelled",
           effectCertainty: "none",
         };
-      permission = this.permissions.check(call);
+      permission = this.permissions.check(call, permissionOptions);
     }
     if (permission.kind === "pending") {
       if (!this.permissions.waitForDecision)
@@ -408,7 +414,7 @@ export class ToolDispatcher implements ToolDispatchPort {
           reason: "approval wait cancelled",
           effectCertainty: "none",
         };
-      permission = this.permissions.check(call);
+      permission = this.permissions.check(call, permissionOptions);
     }
     if (permission.kind === "deny")
       return {
