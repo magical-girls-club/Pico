@@ -250,6 +250,12 @@ describe("ChatGPT Plan provider OAuth", () => {
       expect(result.connected).toBe(true);
       expect(result.provider.id).toBe("chatgpt-plan");
       expect(result.provider.models).toEqual(["gpt-test"]);
+      expect(
+        await route("/models").handle({
+          ...request("/models"),
+          method: "GET",
+        }),
+      ).toEqual([{ slug: "gpt-test", displayName: "gpt-test" }]);
       expect(adapter).toBeDefined();
       const credentialRef = [...secrets.keys()][0]!;
       expect(plugin.runtime.secretReferences?.()).toEqual([credentialRef]);

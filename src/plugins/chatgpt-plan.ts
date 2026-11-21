@@ -961,7 +961,10 @@ export class ChatGptPlanPlugin {
   }
   private modelRows() {
     return this.status().connected
-      ? (this.status().provider?.models ?? [])
+      ? (this.status().provider?.models ?? []).map((slug) => ({
+          slug,
+          displayName: slug,
+        }))
       : [];
   }
   private async refreshUi(r: PluginHttpRequest) {
