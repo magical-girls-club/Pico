@@ -10,6 +10,7 @@ import type { SessionAuth } from "./auth.js";
 export interface EventGatewayOptions {
   persistence: Persistence;
   auth: SessionAuth;
+  draining?: () => boolean;
   presence(input: {
     connectionId: string;
     threadId: string;
@@ -46,6 +47,11 @@ export class EventGateway {
         new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`)
           .pathname !== "/api/events"
       ) {
+        socket.destroy();
+        return;
+      }
+      if (options.draining?.()) {
+        socket.write("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
         socket.destroy();
         return;
       }
@@ -109,6 +115,7 @@ export class EventGateway {
             .catch(() => {});
       });
       ws.on("message", (data) => {
+        if (options.draining?.()) return;
         const now = Date.now();
         if (now - state.windowStart >= 10_000) {
           state.windowStart = now;

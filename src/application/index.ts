@@ -15,7 +15,10 @@ import { SecretStore } from "./secrets.js";
 import { ApplicationStateOwner } from "./state.js";
 import { ModelService } from "../model/service.js";
 import { ContextService } from "../context/service.js";
-import { ThreadCoordinator } from "../runtime/coordinator.js";
+import {
+  ThreadCoordinator,
+  type RuntimeDeploymentDrainStatus,
+} from "../runtime/coordinator.js";
 import { createEnvironmentManager } from "../environment/manager.js";
 import { EnvironmentBridge } from "./environments.js";
 import { ThreadLifecycle } from "./lifecycle.js";
@@ -106,9 +109,9 @@ export async function createApplication(options: ApplicationOptions = {}) {
     const environments = createEnvironmentManager({
       persistence,
       dataDirectory: directory,
-      podmanRoot: resolve(
-        process.env.PICO_PODMAN_ROOT ?? join(directory, "podman"),
-      ),
+      podmanRoot:
+        process.env.PICO_PODMAN_ROOT ??
+        join(options.dataDirectory ?? "data/runtime", "podman"),
       resolveSecret: async (ref, revision) =>
         (await rawSecrets.resolve(ref, revision)).value,
       ...(options.fetch ? { executorFetch: options.fetch } : {}),
@@ -640,9 +643,10 @@ export async function createApplication(options: ApplicationOptions = {}) {
       runtime.quarantineRestoredThreads(recoveryIsolation.recoveryEpoch);
     runtime.start();
     let maintenanceRunning = false;
+    let maintenancePaused = false;
     let maintenanceTask: Promise<unknown> | undefined;
     const timer = setInterval(() => {
-      if (maintenanceRunning) return;
+      if (maintenanceRunning || maintenancePaused) return;
       maintenanceRunning = true;
       maintenanceTask = Promise.all([
         environmentBridge.maintenance(),
@@ -677,8 +681,38 @@ export async function createApplication(options: ApplicationOptions = {}) {
     timer.unref();
     cleanup.push(() => clearInterval(timer));
     let closing: Promise<void> | undefined;
+    const deploymentDrain = {
+      begin() {
+        maintenancePaused = true;
+        runtime.beginDeploymentDrain();
+        return this.status();
+      },
+      cancel() {
+        if (maintenancePaused) runtime.cancelDeploymentDrain();
+        maintenancePaused = false;
+        return this.status();
+      },
+      status(): Omit<RuntimeDeploymentDrainStatus, "scope"> & {
+        scope: "thread-coordinator+application-maintenance";
+        maintenanceActive: boolean;
+        maintenancePaused: boolean;
+      } {
+        const runtimeStatus = runtime.deploymentDrainStatus();
+        const blockers = [...runtimeStatus.blockers];
+        if (maintenanceRunning) blockers.push("application.maintenance_active");
+        return {
+          ...runtimeStatus,
+          scope: "thread-coordinator+application-maintenance",
+          ready: runtimeStatus.draining && blockers.length === 0,
+          blockers,
+          maintenanceActive: maintenanceRunning,
+          maintenancePaused,
+        };
+      },
+    };
     return {
       ...api,
+      deploymentDrain,
       auth,
       environmentBridge,
       services,

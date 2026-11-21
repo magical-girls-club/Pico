@@ -22,12 +22,14 @@ WebUI 支持 HTTP 访问，包括插件设置页、UUID 生成、报告复制和
 
 - Chat 只使用 Runtime 工具，不创建工作区或启动 Agent。
 - Host 使用本次构建的独立 Agent 工件，在需要时启动；执行工具默认需审批。
-- Container 需要先执行 `npm run build:executor:image`，并通过 `PICO_EXECUTOR_IMAGE` 指定镜像。实际 Podman 环境需独立验收。
+- Container 镜像会在全量部署时自动构建，并按发布版本单独标记；`npm run deploy -- --checks` 不会修改 Podman 镜像存储。使用已有镜像时，可通过 `PICO_EXECUTOR_IMAGE` 指定并传入 `--skip-executor-image-build`。
 - Remote 需要新版 Agent，创建时验证协议、身份和工作区。连接配置的地址修改只影响新绑定；现有 Thread 保持原目标。
 
 独立运行 Agent 可用 `npm run start:executor -- --workspace-root=/absolute/path --filesystem-mode=scoped --port=8787`。不要将已有旧 Agent 账本作为输入。
 
 ## 验证与维护
+
+Linux 用户级服务的部署命令、无 token 确认参数和回滚说明见 [重写版部署流程](docs/production-deployment.md)。
 
 ```sh
 npm run typecheck

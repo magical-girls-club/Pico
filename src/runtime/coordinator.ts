@@ -128,6 +128,21 @@ export interface CoordinatorOptions {
   ) => void;
   accounting?: ContextAccountingPort;
 }
+export interface RuntimeDeploymentDrainStatus {
+  scope: "thread-coordinator";
+  draining: boolean;
+  ready: boolean;
+  blockers: string[];
+  activeWorkers: number;
+  reconciling: boolean;
+  activeModelCalls: number;
+  queuedModelWaiters: number;
+  activeCompactions: number;
+  persistedActiveSteps: number;
+  persistedUnsettledBatches: number;
+  pendingInboxMessages: number;
+  runnableThreads: number;
+}
 export class ThreadCoordinator implements ThreadCoordinatorPort {
   private readonly repo;
   private readonly workers = new Map<ThreadId, Promise<void>>();
@@ -148,6 +163,8 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
   >();
   private closed = false;
   private started = false;
+  private draining = false;
+  private activeCompactions = 0;
   private readonly accounting: ContextAccountingPort;
   constructor(private readonly options: CoordinatorOptions) {
     this.repo = options.persistence.owner("runtime");
@@ -483,6 +500,7 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
     input: CreateThreadInput,
   ): CommandReply<ThreadView> {
     return this.command(ctx, { kind: "create", input }, () => {
+      this.assertAcceptingNewWork();
       const threadId = input.threadId ?? (newId("thread") as ThreadId);
       if (this.repo.get(this.key(threadId)))
         throw new DomainError(
@@ -682,6 +700,7 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
           inboxRevision: previous.acceptedRevision,
         };
       }
+      this.assertAcceptingNewWork();
       const messageBytes = Buffer.byteLength(input.text, "utf8");
       if (messageBytes > (this.options.maxMessageBytes ?? 1024 * 1024))
         throw new DomainError("quota", "runtime.message_bytes", "Message exceeds the Runtime input limit.");
@@ -792,6 +811,7 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
       ctx,
       id,
       (t) => {
+        this.assertAcceptingNewWork();
         t.paused = false;
         t.blockers = t.blockers.filter((x) => x.owner !== "user");
         delete t.errorMessage;
@@ -869,6 +889,7 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
       ctx,
       input.threadId,
       (t) => {
+        this.assertAcceptingNewWork();
         if (t.lastFailedInvocationId !== input.failedInvocationId)
           throw new DomainError(
             "conflict",
@@ -930,6 +951,7 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
       ctx,
       id,
       (t) => {
+        this.assertAcceptingNewWork();
         t.archived = false;
         t.archivedAt = null;
         t.displayState = t.paused ? "paused" : "idle";
@@ -949,6 +971,7 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
     },
   ): CommandReply<ThreadView> {
     const reply = this.command(ctx, { kind: "rewind", input }, () => {
+      this.assertAcceptingNewWork();
       const old = this.load(input.threadId);
       if (old.active || (old.batch && old.batch.status !== "settled"))
         throw new DomainError("busy", "thread.active", "Cannot rewind");
@@ -990,6 +1013,18 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
     ctx: CommandContext,
     input: { threadId: ThreadId; modelSelection?: ModelSelection },
   ): Promise<CommandReply<{ revision: Revision; summary: string }>> {
+    if (this.draining)
+      return {
+        kind: "rejected",
+        error: asContractError(
+          new DomainError(
+            "unavailable",
+            "runtime.draining",
+            "Runtime is draining for deployment; new work is temporarily unavailable.",
+          ),
+        ),
+      };
+    this.activeCompactions++;
     try {
       const thread = this.load(input.threadId);
       const view = this.options.ports.context.readView({
@@ -1163,10 +1198,106 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
         /* preserve the compact failure */
       }
       return { kind: "rejected", error: asContractError(error) };
+    } finally {
+      this.activeCompactions = Math.max(0, this.activeCompactions - 1);
     }
   }
+  private assertAcceptingNewWork(): void {
+    if (this.draining)
+      throw new DomainError(
+        "unavailable",
+        "runtime.draining",
+        "Runtime is draining for deployment; new work is temporarily unavailable.",
+      );
+  }
+  beginDeploymentDrain(): RuntimeDeploymentDrainStatus {
+    for (const { value: thread } of this.repo.list<InternalThread>("thread/"))
+      if (
+        thread.active ||
+        (!thread.archived && !thread.paused && !thread.blockers.length &&
+          (thread.requested || this.pendingInbox(thread.threadId).length > 0))
+      )
+        this.wake(thread.threadId);
+    this.draining = true;
+    return this.deploymentDrainStatus();
+  }
+  cancelDeploymentDrain(): RuntimeDeploymentDrainStatus {
+    this.draining = false;
+    if (this.started && !this.closed) {
+      for (const row of this.repo.list<InternalThread>("thread/"))
+        if (row.value.active || (row.value.requested && !row.value.paused))
+          this.wake(row.value.threadId);
+      void this.reconcileUncertain();
+    }
+    return this.deploymentDrainStatus();
+  }
+  deploymentDrainStatus(): RuntimeDeploymentDrainStatus {
+    const threads = this.repo.list<InternalThread>("thread/").map((row) => row.value);
+    let pendingInboxMessages = 0;
+    let runnableThreads = 0;
+    for (const thread of threads) {
+      const pendingCount = this.pendingInbox(thread.threadId).length;
+      pendingInboxMessages += pendingCount;
+      if (
+        !thread.archived &&
+        !thread.paused &&
+        !thread.blockers.length &&
+        (thread.requested || pendingCount > 0)
+      )
+        runnableThreads++;
+    }
+    const activeWorkers = this.workers.size;
+    const reconciling = this.reconcileWorker !== undefined;
+    const activeModelCalls = this.activeModelSlots;
+    const queuedModelWaiters = this.modelWaiters.length;
+    const activeCompactions = this.activeCompactions;
+    const persistedActiveSteps = threads.filter((thread) => thread.active).length;
+    const persistedUnsettledBatches = threads.filter(
+      (thread) => thread.batch && thread.batch.status !== "settled",
+    ).length;
+    const blockers: string[] = [];
+    if (activeWorkers) blockers.push(`runtime.workers_active:${activeWorkers}`);
+    if (reconciling) blockers.push("runtime.reconciliation_active");
+    if (activeModelCalls)
+      blockers.push(`runtime.model_calls_active:${activeModelCalls}`);
+    if (queuedModelWaiters)
+      blockers.push(`runtime.model_waiters:${queuedModelWaiters}`);
+    if (activeCompactions)
+      blockers.push(`runtime.compactions_active:${activeCompactions}`);
+    if (persistedActiveSteps)
+      blockers.push(`runtime.persisted_active_steps:${persistedActiveSteps}`);
+    if (persistedUnsettledBatches)
+      blockers.push(
+        `runtime.persisted_unsettled_batches:${persistedUnsettledBatches}`,
+      );
+    if (pendingInboxMessages)
+      blockers.push(`runtime.pending_inbox_messages:${pendingInboxMessages}`);
+    if (runnableThreads)
+      blockers.push(`runtime.runnable_threads:${runnableThreads}`);
+    return {
+      scope: "thread-coordinator",
+      draining: this.draining,
+      ready: blockers.length === 0,
+      blockers,
+      activeWorkers,
+      reconciling,
+      activeModelCalls,
+      queuedModelWaiters,
+      activeCompactions,
+      persistedActiveSteps,
+      persistedUnsettledBatches,
+      pendingInboxMessages,
+      runnableThreads,
+    };
+  }
   wake(threadId: ThreadId): void {
-    if (this.closed || !this.started || this.workers.has(threadId)) return;
+    if (
+      this.closed ||
+      !this.started ||
+      this.draining ||
+      this.workers.has(threadId)
+    )
+      return;
     const task = this.run(threadId)
       .catch(() => {
         try {
@@ -1206,7 +1337,8 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
                   t.batch.status !== "unknown" &&
                   t.batch.status !== "settled",
                 )))) &&
-          !this.closed
+          !this.closed &&
+          !this.draining
         )
           this.wake(threadId);
       });
@@ -1271,6 +1403,7 @@ export class ThreadCoordinator implements ThreadCoordinatorPort {
   async reconcileUncertain(input: { limit?: number } = {}): Promise<void> {
     if (this.closed || !this.started) return;
     if (this.reconcileWorker) return this.reconcileWorker;
+    if (this.draining) return;
     const limit = Math.max(1, Math.min(16, input.limit ?? 16));
     const candidates = this.repo
       .list<InternalThread>("thread/")

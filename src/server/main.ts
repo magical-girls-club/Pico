@@ -4,6 +4,7 @@ import express, {
   type NextFunction,
 } from "express";
 import { createServer } from "node:http";
+import { isIP } from "node:net";
 import { dirname, relative, resolve, isAbsolute, join, extname } from "node:path";
 import { existsSync } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
@@ -17,24 +18,44 @@ import { EventGateway } from "./events.js";
 import { parseJson } from "../codec/json.js";
 import { DomainError, asContractError } from "../codec/errors.js";
 import { AdmissionBudget, ByteAdmissionBudget } from "../application/budget.js";
+import { deploymentDrain } from "./deployment-drain.js";
 export interface ServerOptions extends ApplicationOptions {
   host?: string;
   port?: number;
   webDirectory?: string;
   pluginDirectory?: string;
+  confirmUnauthenticatedNonLoopback?: boolean;
+  deploymentControlDirectory?: string;
 }
 const pluginUiScriptExtensions = new Set([".js", ".mjs"]);
 export async function startServer(options: ServerOptions = {}) {
   const host = options.host ?? "127.0.0.1";
-  if (!["127.0.0.1", "localhost", "::1"].includes(host) && !options.accessToken)
+  const loopback =
+    host === "localhost" || host === "::1" ||
+    (isIP(host) === 4 && host.startsWith("127."));
+  if (options.confirmUnauthenticatedNonLoopback && options.accessToken)
+    throw new DomainError(
+      "validation",
+      "auth.confirm_token_conflict",
+      "The unauthenticated non-loopback confirmation cannot be used with an access token.",
+    );
+  if (
+    !loopback &&
+    !options.accessToken &&
+    !options.confirmUnauthenticatedNonLoopback
+  )
     throw new DomainError(
       "validation",
       "auth.required",
-      "An access token is required for non-loopback access.",
+      "An access token is required for non-loopback access unless unauthenticated non-loopback access is explicitly confirmed.",
     );
   const application = await createApplication(options),
     app = express();
+  const drain = options.deploymentControlDirectory
+    ? deploymentDrain(options.deploymentControlDirectory, application.deploymentDrain)
+    : undefined;
   app.disable("x-powered-by");
+  if (drain) app.use("/api", drain.middleware);
   const budget = new AdmissionBudget(128, 16);
   const bytes = new ByteAdmissionBudget(64 * 1024 * 1024, 4 * 1024 * 1024);
   app.use("/api", (req, res, next) => {
@@ -217,7 +238,10 @@ export async function startServer(options: ServerOptions = {}) {
   const gateway = new EventGateway(http, {
     persistence: application.persistence,
     auth: application.auth,
-    presence: (input) => application.environmentBridge.presence(input),
+    ...(drain ? { draining: drain.active } : {}),
+    presence: (input) => drain
+      ? drain.trackPresence(() => application.environmentBridge.presence(input))
+      : application.environmentBridge.presence(input),
   });
   const stopDrafts = application.runtime.subscribeDrafts(
     (threadId, executionId, draft) =>
@@ -232,6 +256,7 @@ export async function startServer(options: ServerOptions = {}) {
       });
     });
   } catch (error) {
+    drain?.close();
     stopDrafts();
     gateway.close();
     await application.close();
@@ -245,6 +270,7 @@ export async function startServer(options: ServerOptions = {}) {
     port: (http.address() as { port: number }).port,
     async close() {
       return (closing ??= (async () => {
+        drain?.close();
         stopDrafts();
         gateway.close();
         http.closeIdleConnections();
@@ -260,19 +286,32 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
+  const confirmUnauthenticatedNonLoopback = process.argv
+    .slice(2)
+    .includes("--confirm-unauthenticated-non-loopback");
+  const release = process.env.PICO_RELEASE_DIRECTORY;
   const server = await startServer({
     host: process.env.PICO_HOST ?? "127.0.0.1",
     port: Number(process.env.PICO_PORT ?? 4173),
     dataDirectory: process.env.PICO_DATA_DIRECTORY ?? "data/runtime",
+    ...(process.env.PICO_DEPLOYMENT_CONTROL
+      ? { deploymentControlDirectory: process.env.PICO_DEPLOYMENT_CONTROL }
+      : {}),
+    ...(release
+      ? { webDirectory: join(release, "client"), agentPath: join(release, "executor", "main.mjs") }
+      : {}),
     ...(process.env.PICO_ACCESS_TOKEN
       ? { accessToken: process.env.PICO_ACCESS_TOKEN }
+      : {}),
+    ...(confirmUnauthenticatedNonLoopback
+      ? { confirmUnauthenticatedNonLoopback: true }
       : {}),
     ...(process.env.PICO_EXECUTOR_IMAGE
       ? { containerImage: process.env.PICO_EXECUTOR_IMAGE }
       : {}),
     ...(process.env.PICO_PLUGIN_ASSETS
       ? { pluginDirectory: process.env.PICO_PLUGIN_ASSETS }
-      : {}),
+      : release ? { pluginDirectory: join(release, "plugins") } : {}),
   });
   process.stdout.write(
     `Pico rewrite is ready at http://${process.env.PICO_HOST ?? "127.0.0.1"}:${server.port}\n`,

@@ -104,7 +104,7 @@ export class PodmanAdapter {
     private readonly versionCommand?: string[],
     podmanRoot?: string,
   ) {
-    if (podmanRoot) this.root = resolve(podmanRoot);
+    if (podmanRoot) this.root = podmanRoot;
   }
   private args(args: string[]) {
     return this.root ? ["--root", this.root, ...args] : args;
