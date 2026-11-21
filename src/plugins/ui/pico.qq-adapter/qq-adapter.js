@@ -93,6 +93,10 @@
         tone: state.state === 'connected' ? 'success' : 'neutral',
       },
       { type: 'text', text: `已转发消息：${state.receivedMessages || 0}` },
+      {
+        type: 'text',
+        text: `消息事件：${state.messageEventsSeen || 0} · 最近：${state.lastMessageEventAt ? `${state.lastMessagePostType || '未知'}/${state.lastMessageType || '未知'} · ${state.lastMessageOutcome || '处理中'}${state.lastMessageErrorCode ? ` · ${state.lastMessageErrorCode}` : ''}` : '尚未收到'}`,
+      },
       state.lastError ? paragraph(`连接错误：${state.lastError}`) : null,
       state.lastWarning ? paragraph(`状态提示：${state.lastWarning}`) : null,
       {
@@ -158,7 +162,7 @@
       },
       selectedServer
         ? paragraph(
-            `该服务目前有 ${selectedServer.toolCount || 0} 个已发现工具；QQ Thread 会单独开启这些工具的可见性。MCP 全局默认值仍由 MCP 设置管理。`,
+            `该服务目前有 ${(Array.isArray(selectedServer.tools) ? selectedServer.tools.length : selectedServer.toolCount) || 0} 个已发现工具；QQ Thread 会单独开启这些工具的可见性。MCP 全局默认值仍由 MCP 设置管理。`,
           )
         : paragraph('请先在 MCP 设置中添加并启动 SnowLuma MCP，然后在这里选择。'),
       { type: 'switch', label: '接收私聊', checked: form.acceptPrivate, actionId: 'acceptPrivate', disabled: busy },

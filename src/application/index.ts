@@ -224,6 +224,41 @@ export async function createApplication(options: ApplicationOptions = {}) {
       receiverAuthority: persistence.authority,
       requiredContract: { name: "pico.application", major: 1 },
     });
+    const enableQqMcpTools = (
+      ctx: CommandContext,
+      threadId: string,
+      serverId: string | undefined,
+    ) => {
+      if (!serverId) return;
+      const names = dispatcher
+        .listRegistered()
+        .filter(
+          (tool) =>
+            tool.target.kind === "mcp" &&
+            tool.target.serverId === serverId,
+        )
+        .map((tool) => tool.name);
+      if (!names.length) return;
+      const current = toolSettings(threadId);
+      const next = { ...current };
+      for (const name of names) next[name] = true;
+      if (names.every((name) => current[name] === true)) return;
+      const operationSuffix = digestJson({ threadId, current, next }).value.slice(
+        0,
+        24,
+      );
+      const reply = state.set(
+        { ...ctx, operationId: `${ctx.operationId}:mcp-tools:${operationSuffix}` },
+        `thread-tools:${threadId}`,
+        next,
+      );
+      if (reply.kind === "rejected")
+        throw new DomainError(
+          reply.error.category,
+          reply.error.code,
+          reply.error.message,
+        );
+    };
     const relationships = {
       get: (threadId: string) => {
         const metadata = state.threadMetadata.get(threadId);
@@ -301,7 +336,6 @@ export async function createApplication(options: ApplicationOptions = {}) {
       spawnOrResolveChat: async (config, chatId) => {
         const key = `qq-route:${config.projectId}:${chatId}`,
           existing = state.get<{ threadId: string; projectId: string }>(key);
-        if (existing) return existing;
         const ctx = commandContext(`qq-route:${sha256(key).value}`, {
           kind: "integration",
           principalId: `qq:${chatId}`,
@@ -311,6 +345,10 @@ export async function createApplication(options: ApplicationOptions = {}) {
             entityId: chatId,
           },
         });
+        if (existing) {
+          enableQqMcpTools(ctx, existing.threadId, config.snowlumaServerId);
+          return existing;
+        }
         const kind = String(
           config.executorTemplate.executorKind ??
             config.executorTemplate.kind ??
@@ -333,16 +371,23 @@ export async function createApplication(options: ApplicationOptions = {}) {
             ? { remoteWorkspacePath: config.executorTemplate.workspacePath }
             : {}),
         });
-        if (reply.kind !== "committed")
+        if (reply.kind === "rejected")
           throw new DomainError(
-            "unavailable",
-            "qq.thread_create",
-            "QQ Thread could not be created.",
+            reply.error.category,
+            reply.error.code,
+            reply.error.message,
+          );
+        if (reply.kind === "accepted")
+          throw new DomainError(
+            "busy",
+            "qq.thread_create_pending",
+            "QQ Thread creation is still in progress. Retry the incoming message.",
           );
         const value = {
           threadId: reply.value.threadId,
           projectId: config.projectId,
         };
+        enableQqMcpTools(ctx, value.threadId, config.snowlumaServerId);
         state.set(
           { ...ctx, operationId: `${ctx.operationId}:route` },
           key,

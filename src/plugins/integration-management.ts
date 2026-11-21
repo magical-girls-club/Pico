@@ -250,6 +250,30 @@ export class QqManagementPlugin {
           typeof status.receivedMessages === "number"
             ? status.receivedMessages
             : 0,
+        messageEventsSeen:
+          typeof status.messageEventsSeen === "number"
+            ? status.messageEventsSeen
+            : 0,
+        lastMessageEventAt:
+          typeof status.lastMessageEventAt === "string"
+            ? status.lastMessageEventAt
+            : null,
+        lastMessagePostType:
+          typeof status.lastMessagePostType === "string"
+            ? status.lastMessagePostType
+            : null,
+        lastMessageType:
+          typeof status.lastMessageType === "string"
+            ? status.lastMessageType
+            : null,
+        lastMessageOutcome:
+          typeof status.lastMessageOutcome === "string"
+            ? status.lastMessageOutcome
+            : null,
+        lastMessageErrorCode:
+          typeof status.lastMessageErrorCode === "string"
+            ? status.lastMessageErrorCode
+            : null,
         lastError: status.lastError ?? null,
         lastWarning:
           typeof status.reconnectAttempt === "number" &&

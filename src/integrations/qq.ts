@@ -104,6 +104,14 @@ interface SendReceipt {
 }
 type QqLiveState =
   "stopped" | "connecting" | "connected" | "reconnecting" | "failed";
+type QqIngressDiagnostic = {
+  messageEventsSeen: number;
+  lastMessageEventAt: string | null;
+  lastMessagePostType: string | null;
+  lastMessageType: string | null;
+  lastMessageOutcome: string | null;
+  lastMessageErrorCode: string | null;
+};
 const owner = {
   moduleId: "integrations",
   entityType: "qq",
@@ -183,6 +191,14 @@ export class QqAdapter implements QqPort {
   private readonly threadLeases = new Map<string, string>();
   private connecting: Promise<void> | undefined;
   private reconnecting: Promise<void> | undefined;
+  private readonly ingressDiagnostic: QqIngressDiagnostic = {
+    messageEventsSeen: 0,
+    lastMessageEventAt: null,
+    lastMessagePostType: null,
+    lastMessageType: null,
+    lastMessageOutcome: null,
+    lastMessageErrorCode: null,
+  };
   constructor(private readonly options: QqAdapterOptions) {
     this.repo = options.persistence.owner("integration-qq");
     if (this.repo.get<JsonObject>("live-state"))
@@ -207,6 +223,7 @@ export class QqAdapter implements QqPort {
         this.repo.get<JsonObject>("live-state")?.value.connectedAt ?? null,
       lastError:
         this.repo.get<JsonObject>("live-state")?.value.lastError ?? null,
+      ...this.ingressDiagnostic,
     };
   }
   configuration(): JsonObject | null {
@@ -474,7 +491,7 @@ export class QqAdapter implements QqPort {
         "This QQ chat type is disabled.",
       );
     const allowed = group ? c.groupAllowlist : c.privateAllowlist;
-    if (allowed.length === 0 || !allowed.includes(group ? chat : sender))
+    if (allowed.length > 0 && !allowed.includes(group ? chat : sender))
       return rejected(
         "forbidden",
         "qq.chat_not_allowed",
@@ -967,6 +984,8 @@ export class QqAdapter implements QqPort {
             ) as unknown as QqSocket)
         )(config.endpoint, token?.value);
         this.socket = socket;
+        // Subscribe before the handshake finishes so immediate events cannot be lost.
+        socket.on("message", (data) => void this.onFrame(data, generation));
         await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(
             () => reject(new Error("connection timeout")),
@@ -991,7 +1010,6 @@ export class QqAdapter implements QqPort {
           endpointHost: new URL(config.endpoint).host,
           generation,
         });
-        socket.on("message", (data) => void this.onFrame(data, generation));
         socket.on("close", () => this.onDisconnect(generation));
         socket.on("error", () => this.onDisconnect(generation));
       } catch (error) {
@@ -1057,7 +1075,13 @@ export class QqAdapter implements QqPort {
     if (generation !== this.generation) return;
     let value: unknown;
     try {
-      const data = Buffer.isBuffer(raw) ? raw.toString("utf8") : String(raw);
+      const data = Buffer.isBuffer(raw)
+        ? raw.toString("utf8")
+        : Array.isArray(raw)
+          ? Buffer.concat(raw).toString("utf8")
+          : raw instanceof ArrayBuffer
+            ? Buffer.from(raw).toString("utf8")
+            : String(raw);
       if (Buffer.byteLength(data) > 1_000_000) return;
       value = JSON.parse(data);
     } catch {
@@ -1115,11 +1139,20 @@ export class QqAdapter implements QqPort {
           .catch(() => {});
       return;
     }
-    if (
-      frame.post_type === "message" &&
-      ["private", "group"].includes(String(frame.message_type))
-    )
-      await this.accept(frame as unknown as JsonObject);
+    if (frame.post_type === "message" || frame.type === "message") {
+      this.ingressDiagnostic.messageEventsSeen++;
+      this.ingressDiagnostic.lastMessageEventAt = new Date().toISOString();
+      this.ingressDiagnostic.lastMessagePostType = String(
+        frame.post_type ?? frame.type ?? "",
+      );
+      this.ingressDiagnostic.lastMessageType = String(
+        frame.message_type ?? frame.detail_type ?? "",
+      );
+      const result = await this.accept(frame as unknown as JsonObject);
+      this.ingressDiagnostic.lastMessageOutcome = result.kind;
+      this.ingressDiagnostic.lastMessageErrorCode =
+        result.kind === "rejected" ? result.error.code : null;
+    }
   }
   private isKnownRoute(route: JsonObject) {
     if (
